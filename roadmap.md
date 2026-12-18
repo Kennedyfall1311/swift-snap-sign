@@ -28,3 +28,4 @@
 - [x] Excluir assinaturas que ainda não foram assinadas (assinadas nunca são apagadas)
 - [x] Exportar a assinatura em PDF: documentos anexados + termo de protesto preenchido com a assinatura à mão
 - [x] Revisão geral: assinatura assinada não pode ser alterada, links expirados aparecem como "Expirado", lista de clientes acima de 1.000, limite de 20 MB por solicitação, aviso de CPF/CNPJ diferente do cadastro
+- [x] Port VPS conferido em instalação limpa; vários processos dividindo a porta (recarga sem queda); arquivos prontos de PM2, Nginx, app.env e backup; verificação de saúde; tutorial detalhado reescrito

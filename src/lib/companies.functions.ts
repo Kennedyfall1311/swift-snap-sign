@@ -1,9 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireAdminBackend } from "./vps/admin-auth";
+import { isValidCNPJ } from "./format";
 
 export type LoginSummary = { id: string; name: string; email: string };
-export type CompanySummary = { id: string; name: string; createdAt: string; clients: number; signatures: number; logins: LoginSummary[] };
+export type CompanySummary = { id: string; name: string; cnpj: string | null; createdAt: string; clients: number; signatures: number; logins: LoginSummary[] };
 export type CompaniesOverview = { companies: CompanySummary[]; superadmins: LoginSummary[] };
 export type CompanyResult = { ok: true } | { ok: false; error: string };
 
@@ -29,12 +30,13 @@ export const listCompanies = createServerFn({ method: "GET" })
     if (process.env["DATABASE_URL"]) return (await import("./vps/companies.server")).listCompaniesLocal();
     await assertOwner(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const [companies, members, owners] = await Promise.all([
+    const [companies, members, owners, settings] = await Promise.all([
       supabaseAdmin.from("companies").select("id, name, created_at").order("created_at"),
       supabaseAdmin.from("company_users").select("company_id, user_id, profiles(name, email)"),
       supabaseAdmin.from("platform_owners").select("user_id, profiles(name, email)"),
+      supabaseAdmin.from("app_settings").select("company_id, company_cnpj"),
     ]);
-    if (companies.error || members.error || owners.error) throw new Error("Não foi possível carregar as empresas");
+    if (companies.error || members.error || owners.error || settings.error) throw new Error("Não foi possível carregar as empresas");
     const list = await Promise.all(
       companies.data.map(async (company) => {
         const [clients, signatures] = await Promise.all([
@@ -44,6 +46,7 @@ export const listCompanies = createServerFn({ method: "GET" })
         return {
           id: company.id,
           name: company.name,
+          cnpj: settings.data.find((row) => row.company_id === company.id)?.company_cnpj ?? null,
           createdAt: company.created_at,
           clients: clients.count ?? 0,
           signatures: signatures.count ?? 0,
@@ -62,7 +65,7 @@ export const saveCompanyLogin = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
     z
       .union([
-        z.object({ companyName: z.string().trim().min(2).max(160), ...login }),
+        z.object({ companyName: z.string().trim().min(2).max(160), companyCnpj: z.string().regex(/^\d{14}$/).optional(), ...login }),
         z.object({ companyId: z.string().uuid(), ...login }),
         z.object({ superadmin: z.literal(true), ...login }),
       ])
@@ -71,6 +74,7 @@ export const saveCompanyLogin = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<CompanyResult> => {
     if (process.env["DATABASE_URL"]) return (await import("./vps/companies.server")).saveCompanyLogin(data);
     await assertOwner(context);
+    if ("companyCnpj" in data && data.companyCnpj && !isValidCNPJ(data.companyCnpj)) return { ok: false, error: "CNPJ da empresa inválido." };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     let companyId: string | null = null;
@@ -84,7 +88,7 @@ export const saveCompanyLogin = createServerFn({ method: "POST" })
       if (error || !company) throw new Error("Não foi possível criar a empresa");
       companyId = company.id;
       createdCompany = true;
-      const { error: settingsError } = await supabaseAdmin.from("app_settings").insert({ company_id: company.id, company_name: data.companyName });
+      const { error: settingsError } = await supabaseAdmin.from("app_settings").insert({ company_id: company.id, company_name: data.companyName, company_cnpj: data.companyCnpj ?? null });
       if (settingsError) {
         await supabaseAdmin.from("companies").delete().eq("id", company.id);
         throw new Error("Não foi possível criar a empresa");

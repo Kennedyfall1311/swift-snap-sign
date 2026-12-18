@@ -1,11 +1,13 @@
 import { database, iso } from './db.server';
 import { hashPassword, requireOwner } from './auth.server';
+import { isValidCNPJ } from '../format';
 import type { CompaniesOverview, CompanyResult } from '../companies.functions';
 
 export async function listCompaniesLocal(): Promise<CompaniesOverview> {
   await requireOwner();
   const [companies, superadmins] = await Promise.all([
     database().query(`SELECT c.id,c.name,c.created_at,
+      (SELECT a.company_cnpj FROM app_settings a WHERE a.company_id=c.id) AS cnpj,
       (SELECT count(*)::int FROM clients WHERE company_id=c.id) AS clients,
       (SELECT count(*)::int FROM signatures WHERE company_id=c.id) AS signatures,
       coalesce((SELECT json_agg(json_build_object('id',u.id,'name',u.name,'email',u.email) ORDER BY u.created_at) FROM users u WHERE u.company_id=c.id),'[]'::json) AS logins
@@ -13,7 +15,7 @@ export async function listCompaniesLocal(): Promise<CompaniesOverview> {
     database().query('SELECT id,name,email FROM users WHERE is_owner ORDER BY created_at'),
   ]);
   return {
-    companies: companies.rows.map((row) => ({ id: row.id, name: row.name, createdAt: iso(row.created_at) ?? '', clients: row.clients, signatures: row.signatures, logins: row.logins })),
+    companies: companies.rows.map((row) => ({ id: row.id, name: row.name, cnpj: row.cnpj ?? null, createdAt: iso(row.created_at) ?? '', clients: row.clients, signatures: row.signatures, logins: row.logins })),
     superadmins: superadmins.rows.map((row) => ({ id: row.id, name: row.name, email: row.email })),
   };
 }
@@ -21,9 +23,10 @@ export async function listCompaniesLocal(): Promise<CompaniesOverview> {
 type Login = { name: string; email: string; password: string };
 
 /** Creates, in one transaction, a company with its first login, a login for a company, or a superadmin without a company. */
-export async function saveCompanyLogin(input: { companyId?: string; companyName?: string; superadmin?: true } & Login): Promise<CompanyResult> {
+export async function saveCompanyLogin(input: { companyId?: string | undefined; companyName?: string | undefined; companyCnpj?: string | undefined; superadmin?: true | undefined } & Login): Promise<CompanyResult> {
   const owner = await requireOwner();
   const email = input.email.trim().toLowerCase();
+  if (input.companyCnpj && !isValidCNPJ(input.companyCnpj)) return { ok: false, error: 'CNPJ da empresa inválido.' };
   const passwordHash = await hashPassword(input.password);
   const connection = await database().connect();
   try {
@@ -38,7 +41,7 @@ export async function saveCompanyLogin(input: { companyId?: string; companyName?
     } else {
       const created = await connection.query('INSERT INTO companies(name) VALUES($1) RETURNING id', [input.companyName]);
       companyId = created.rows[0].id as string;
-      await connection.query('INSERT INTO app_settings(company_id,company_name) VALUES($1,$2)', [companyId, input.companyName]);
+      await connection.query('INSERT INTO app_settings(company_id,company_name,company_cnpj) VALUES($1,$2,$3)', [companyId, input.companyName, input.companyCnpj ?? null]);
     }
     const user = await connection.query('INSERT INTO users(name,email,password_hash,company_id,is_owner) VALUES($1,$2,$3,$4,$5) RETURNING id', [input.name, email, passwordHash, companyId, input.superadmin === true]);
     await connection.query("INSERT INTO user_roles(user_id,role) VALUES($1,'admin')", [user.rows[0].id]);

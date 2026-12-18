@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { fieldCls } from "@/components/admin/ClientFormDialog";
 import { listCompanies, manageLogin, saveCompanyLogin, type CompanySummary, type LoginSummary } from "@/lib/companies.functions";
-import { formatDateTime } from "@/lib/format";
+import { formatCNPJ, formatDateTime, isValidCNPJ, onlyDigits } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/empresas")({
   // Only hides the screen; the server refuses these requests for anyone but a superadmin.
@@ -111,6 +111,7 @@ function CompaniesPage() {
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{company.name}</p>
+                      <p className="text-xs text-muted-foreground">{company.cnpj ? `CNPJ ${formatCNPJ(company.cnpj)}` : "CNPJ não informado"}</p>
                       <p className="text-xs text-muted-foreground">
                         {company.clients} cliente(s) · {company.signatures} assinatura(s) · criada em {formatDateTime(company.createdAt)}
                       </p>
@@ -182,11 +183,13 @@ function CompanyLoginDialog({ target, onClose }: { target: Target | null; onClos
   const manage = useServerFn(manageLogin);
   const qc = useQueryClient();
   const [companyName, setCompanyName] = useState("");
+  const [companyCnpj, setCompanyCnpj] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const reset = () => {
     setCompanyName("");
+    setCompanyCnpj("");
     setName("");
     setEmail("");
     setPassword("");
@@ -202,7 +205,7 @@ function CompanyLoginDialog({ target, onClose }: { target: Target | null; onClos
           : await save({
               data:
                 target.mode === "company"
-                  ? { companyName: companyName.trim(), ...login }
+                  ? { companyName: companyName.trim(), companyCnpj: companyCnpj || undefined, ...login }
                   : target.mode === "login"
                     ? { companyId: target.company.id, ...login }
                     : { superadmin: true, ...login },
@@ -222,7 +225,11 @@ function CompanyLoginDialog({ target, onClose }: { target: Target | null; onClos
   const passwordOk = password.length >= 12 && password.length <= 72;
   const valid = onlyPassword
     ? passwordOk
-    : (!newCompany || companyName.trim().length >= 2) && name.trim().length >= 2 && /^\S+@\S+\.\S+$/.test(email.trim()) && passwordOk;
+    : (!newCompany || companyName.trim().length >= 2) &&
+      (!newCompany || !companyCnpj || isValidCNPJ(companyCnpj)) &&
+      name.trim().length >= 2 &&
+      /^\S+@\S+\.\S+$/.test(email.trim()) &&
+      passwordOk;
   const description =
     target?.mode === "company"
       ? "Crie a empresa e o primeiro usuário dela."
@@ -249,10 +256,23 @@ function CompanyLoginDialog({ target, onClose }: { target: Target | null; onClos
           className="space-y-4"
         >
           {newCompany && (
-            <label className="block text-sm font-semibold">
-              Nome da empresa
-              <input className={fieldCls} value={companyName} onChange={(event) => setCompanyName(event.target.value)} maxLength={160} />
-            </label>
+            <>
+              <label className="block text-sm font-semibold">
+                Nome da empresa
+                <input className={fieldCls} value={companyName} onChange={(event) => setCompanyName(event.target.value)} maxLength={160} />
+              </label>
+              <label className="mt-4 block text-sm font-semibold">
+                CNPJ da empresa
+                <input
+                  className={fieldCls}
+                  inputMode="numeric"
+                  placeholder="00.000.000/0000-00"
+                  value={formatCNPJ(companyCnpj)}
+                  onChange={(event) => setCompanyCnpj(onlyDigits(event.target.value).slice(0, 14))}
+                />
+                <span className="mt-1 block text-xs font-normal text-muted-foreground">Sai preenchido no termo de protesto do PDF exportado.</span>
+              </label>
+            </>
           )}
           {!onlyPassword && (
             <>

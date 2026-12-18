@@ -379,7 +379,7 @@ O sistema é multiempresa: cada login pertence a uma empresa e vê somente os cl
 - **Superadmin:** o administrador criado por `create-admin` é o primeiro superadmin. Só superadmins veem o menu **Empresas**, onde cadastram empresas e usuários.
 - **Mais superadmins:** Empresas → Novo superadmin. Um superadmin criado ali não pertence a nenhuma empresa: ao entrar, vê somente a tela Empresas, sem clientes nem assinaturas.
 - **Redefinir senha ou remover um usuário:** Empresas → ícone de chave ou de lixeira ao lado do usuário. Ninguém remove o próprio login.
-- **Criar uma empresa:** Empresas → Nova empresa. Informe o nome da empresa, o nome do responsável, o e-mail de acesso e uma senha inicial (mínimo de 12 caracteres). A empresa já nasce com configurações próprias (nome, logo, mensagem do WhatsApp, aviso de privacidade).
+- **Criar uma empresa:** Empresas → Nova empresa. Informe o nome da empresa, o CNPJ (opcional, mas recomendado: ele sai preenchido no termo de protesto do PDF exportado), o nome do responsável, o e-mail de acesso e uma senha inicial (mínimo de 12 caracteres). A empresa já nasce com configurações próprias (nome, logo, mensagem do WhatsApp, aviso de privacidade). O CNPJ fica visível na lista de empresas e pode ser corrigido depois pela tela Configurações da própria empresa.
 - **Mais usuários na mesma empresa:** Empresas → botão "Novo usuário" na linha da empresa.
 - **Código do cliente:** é único dentro de cada empresa; duas empresas podem usar o mesmo código. A importação de CSV grava sempre na empresa de quem importou.
 - **Senha esquecida:** `node vps/scripts/manage.mjs reset-password <email>` funciona para o login de qualquer empresa.

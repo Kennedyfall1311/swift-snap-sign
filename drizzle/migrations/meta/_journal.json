@@ -8,6 +8,13 @@
       "when": 1797619231818,
       "tag": "0000_multi_company",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797619688374,
+      "tag": "0001_multi_company_first_admin_and_file_paths",
+      "breakpoints": true
     }
   ]
 }

@@ -11,16 +11,25 @@ export type SignatureDocument = Tables<"signature_documents">;
 export type SignatureWithDocuments = Signature & { signature_documents: SignatureDocument[] };
 export type ClientWithSignatures = Client & { signatures: SignatureWithDocuments[] };
 
+const CLIENTS_PAGE = 500;
+
 export const clientsQuery = queryOptions({
   queryKey: ["clients"],
   queryFn: async (): Promise<ClientWithSignatures[]> => {
     if (isVps) return await localClients() as ClientWithSignatures[];
-    const { data, error } = await supabase
-      .from("clients")
-      .select("*, signatures(*, signature_documents(*))")
-      .order("created_at", { ascending: false });
-    if (error) throw error;
-    return (data ?? []) as ClientWithSignatures[];
+    // The API answers at most 1,000 rows at a time, so keep reading until a page comes back short.
+    const all: ClientWithSignatures[] = [];
+    for (;;) {
+      const { data, error } = await supabase
+        .from("clients")
+        .select("*, signatures(*, signature_documents(*))")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(all.length, all.length + CLIENTS_PAGE - 1);
+      if (error) throw error;
+      all.push(...((data ?? []) as ClientWithSignatures[]));
+      if (!data || data.length < CLIENTS_PAGE) return all;
+    }
   },
 });
 

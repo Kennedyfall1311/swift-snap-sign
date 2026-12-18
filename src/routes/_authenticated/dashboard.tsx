@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { clientsQuery, type Client, type ClientWithSignatures, type SignatureWithDocuments } from "@/lib/queries";
+import { displayStatus } from "@/lib/signature-rules";
 import { SignatureRow, type SignatureSelection } from "@/components/admin/SignatureRow";
 import { ClientFormDialog } from "@/components/admin/ClientFormDialog";
 import { SignatureRequestDialog } from "@/components/admin/SignatureRequestDialog";
@@ -41,7 +42,7 @@ function DashboardPage() {
   const signatures = clients.flatMap((client: ClientWithSignatures) =>
     (client.signatures ?? []).map((signature: SignatureWithDocuments) => ({ client, signature }))
   );
-  const pending = signatures.filter(({ signature }) => signature.status === "PENDENTE").length;
+  const pending = signatures.filter(({ signature }) => displayStatus(signature) === "PENDENTE").length;
   const signed = signatures.filter(({ signature }) => signature.status === "ASSINADO").length;
   const signedToday = signatures.filter(({ signature }) => signature.signed_at && new Date(signature.signed_at) >= today).length;
   const recent = [...signatures]

@@ -72,6 +72,8 @@ function SignPage() {
   if (!info.ok) return <Status kind={info.reason} />;
 
   const cpfValid = isValidDocument(cpf, info.personType);
+  const documentLabel = info.personType === "PJ" ? "CNPJ" : "CPF";
+  const cpfWrong = cpf.length === (info.personType === "PJ" ? 18 : 14) && !cpfValid;
   const canSubmit = name.trim().length >= 3 && cpfValid && (!info.requirePhoto || !!photo) && !!signature && consent && !sending;
 
   async function confirm() {
@@ -134,13 +136,13 @@ function SignPage() {
         <label className="mt-5 block text-sm font-semibold">
            {info.personType === "PJ" ? "CNPJ" : "CPF"}
           <input
-            className={`${inputCls} font-mono tracking-wide ${cpf.length === 14 && !cpfValid ? "border-danger" : ""}`}
+            className={`${inputCls} font-mono tracking-wide ${cpfWrong ? "border-danger" : ""}`}
             inputMode="numeric"
              placeholder={info.personType === "PJ" ? "00.000.000/0000-00" : "000.000.000-00"}
             value={cpf}
              onChange={(e) => setCpf(formatDocument(e.target.value, info.personType))}
           />
-          {cpf.length === 14 && !cpfValid && <span className="mt-1 block text-xs font-normal text-danger-ink">CPF inválido</span>}
+          {cpfWrong && <span className="mt-1 block text-xs font-normal text-danger-ink">{documentLabel} inválido</span>}
         </label>
 
         {info.requirePhoto && <><p className="mt-7 text-sm font-semibold">Foto de identificação</p><div className="mt-2"><CameraCapture photo={photo} onPhoto={setPhoto} /></div></>}

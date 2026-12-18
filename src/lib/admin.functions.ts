@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireAdminBackend } from "./vps/admin-auth";
+import { isValidDocument } from "./format";
+import { documentsWithinLimit } from "./signature-rules";
 
 async function assertAdmin(ctx: { supabase: any; userId: string }) {
   const { data } = await ctx.supabase
@@ -51,7 +53,7 @@ function hasExpectedFileSignature(bytes: Buffer, type: "application/pdf" | "imag
 export const generateSignLink = createServerFn({ method: "POST" })
   .middleware([requireAdminBackend])
   .inputValidator((d: unknown) =>
-    z.object({ clientId: z.string().uuid(), title: z.string().trim().min(3).max(160).optional(), description: z.string().trim().max(1000).optional(), requirePhoto: z.boolean().optional(), documents: z.array(z.object({ name: z.string().min(1).max(180), type: z.enum(["application/pdf", "image/jpeg", "image/png"]), data: z.string().max(14_000_000) })).max(10).optional() }).parse(d),
+    z.object({ clientId: z.string().uuid(), title: z.string().trim().min(3).max(160).optional(), description: z.string().trim().max(1000).optional(), requirePhoto: z.boolean().optional(), documents: z.array(z.object({ name: z.string().min(1).max(180), type: z.enum(["application/pdf", "image/jpeg", "image/png"]), data: z.string().max(14_000_000) })).max(10).refine((docs) => documentsWithinLimit(docs.map((doc) => doc.data)), "Os documentos somam mais de 20 MB").optional() }).parse(d),
   )
   .handler(async ({ data, context }) => {
     if (process.env['DATABASE_URL']) {
@@ -88,6 +90,9 @@ export const generateSignLink = createServerFn({ method: "POST" })
     if (data.documents?.length) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const rows = [];
+      const uploaded: string[] = [];
+      // A request never stays half-created: if a document fails, the request and the files already saved are removed.
+      try {
       for (const [index, doc] of data.documents.entries()) {
         const match = doc.data.match(/^data:(application\/pdf|image\/jpeg|image\/png);base64,(.+)$/);
         if (!match?.[2]) throw new Error(`Arquivo inválido: ${doc.name}`);
@@ -98,10 +103,16 @@ export const generateSignLink = createServerFn({ method: "POST" })
         const path = `${created.id}/${index}-${safeName}`;
         const { error: uploadError } = await supabaseAdmin.storage.from("documents").upload(path, bytes, { contentType: doc.type, upsert: false });
         if (uploadError) throw new Error(`Não foi possível anexar ${doc.name}`);
+        uploaded.push(path);
         rows.push({ signature_id: created.id, file_name: doc.name, storage_path: path, content_type: doc.type, file_size: bytes.length });
       }
       const { error: docsError } = await supabase.from("signature_documents").insert(rows);
       if (docsError) throw new Error("Não foi possível registrar os documentos");
+      } catch (failure) {
+        if (uploaded.length) await supabaseAdmin.storage.from("documents").remove(uploaded);
+        await supabase.from("signatures").delete().eq("id", created.id).eq("status", "PENDENTE");
+        throw failure;
+      }
     }
 
     await supabase.from("clients").update({ status: "PENDENTE" }).eq("id", data.clientId);
@@ -152,7 +163,7 @@ export const deleteSignature = createServerFn({ method: "POST" })
 
 export const importClients = createServerFn({ method: "POST" })
   .middleware([requireAdminBackend])
-  .inputValidator((d: unknown) => z.object({ rows: z.array(z.object({ codigo: z.string().trim().min(1).max(40), tipo_pessoa: z.enum(["PF", "PJ"]), cpf: z.string().min(11).max(14), name: z.string().trim().min(3).max(120), phone: z.string().max(15), rg: z.string().max(30).nullable(), orgao_expedidor: z.string().max(30).nullable(), apelido: z.string().max(120).nullable(), endereco: z.string().max(180).nullable(), complemento: z.string().max(100).nullable(), bairro: z.string().max(100).nullable(), cidade: z.string().max(100).nullable(), uf: z.string().max(2).nullable(), pais: z.string().max(60), cep: z.string().max(8).nullable(), notes: z.string().max(500).nullable() })).min(1).max(1000) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ rows: z.array(z.object({ codigo: z.string().trim().min(1).max(40), tipo_pessoa: z.enum(["PF", "PJ"]), cpf: z.string().min(11).max(14), name: z.string().trim().min(3).max(120), phone: z.string().max(15), rg: z.string().max(30).nullable(), orgao_expedidor: z.string().max(30).nullable(), apelido: z.string().max(120).nullable(), endereco: z.string().max(180).nullable(), complemento: z.string().max(100).nullable(), bairro: z.string().max(100).nullable(), cidade: z.string().max(100).nullable(), uf: z.string().max(2).nullable(), pais: z.string().max(60), cep: z.string().max(8).nullable(), notes: z.string().max(500).nullable() }).refine((row) => isValidDocument(row.cpf, row.tipo_pessoa), { path: ["cpf"], message: "CPF/CNPJ inválido" })).min(1).max(1000) }).parse(d))
   .handler(async ({ data, context }) => {
     if (process.env['DATABASE_URL']) return (await import('./vps/admin.server')).importClientRows(data.rows);
     await assertAdmin(context);

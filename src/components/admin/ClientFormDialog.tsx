@@ -12,6 +12,7 @@ import { logAudit } from "@/lib/admin.functions";
 import type { Client, ClientWithSignatures, SignatureWithDocuments } from "@/lib/queries";
 import { PhotoThumb } from "./PhotoThumb";
 import { StatusBadge } from "./StatusBadge";
+import { displayStatus } from "@/lib/signature-rules";
 import { isVps } from '@/lib/vps/mode';
 import { localSaveClient } from '@/lib/vps/admin.functions';
 
@@ -199,7 +200,7 @@ export function ClientFormDialog({
                         <p className="truncate text-sm font-semibold">{signature.title}</p>
                         <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(signature.signed_at ?? signature.created_at)}</p>
                       </div>
-                      <StatusBadge status={signature.status} className="shrink-0" />
+                      <StatusBadge status={displayStatus(signature)} className="shrink-0" />
                       <Button type="button" variant="ghost" size="icon" title={`Visualizar ${signature.title}`} aria-label={`Visualizar ${signature.title}`} onClick={() => onViewSignature(signature)}>
                         <Eye />
                       </Button>

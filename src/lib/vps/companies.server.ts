@@ -2,6 +2,26 @@ import { database, iso } from './db.server';
 import { hashPassword, requireOwner } from './auth.server';
 import { isValidCNPJ } from '../format';
 import type { CompaniesOverview, CompanyResult } from '../companies.functions';
+import type { CompanyEdit } from '../company-edit';
+
+export async function updateCompanyLocal(input: CompanyEdit): Promise<CompanyResult> {
+  const owner = await requireOwner();
+  const connection = await database().connect();
+  try {
+    await connection.query('BEGIN');
+    const found = await connection.query('SELECT id FROM companies WHERE id=$1 FOR UPDATE', [input.companyId]);
+    if (!found.rows[0]) { await connection.query('ROLLBACK'); return { ok: false, error: 'Empresa não encontrada.' }; }
+    await connection.query('UPDATE companies SET name=$1 WHERE id=$2', [input.companyName, input.companyId]);
+    const settings = await connection.query('UPDATE app_settings SET company_name=$1,company_cnpj=$2,updated_at=now() WHERE company_id=$3', [input.companyName, input.companyCnpj || null, input.companyId]);
+    if (!settings.rowCount) throw new Error('Não foi possível salvar a empresa.');
+    await connection.query("INSERT INTO audit_logs(action,entity,entity_id,actor_id,company_id) VALUES('company.updated','company',$1,$2,$1)", [input.companyId, owner.id]);
+    await connection.query('COMMIT');
+    return { ok: true };
+  } catch (error) {
+    await connection.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally { connection.release(); }
+}
 
 export async function listCompaniesLocal(): Promise<CompaniesOverview> {
   await requireOwner();

@@ -2,13 +2,13 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { Building2, KeyRound, Loader2, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { Building2, KeyRound, Loader2, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { fieldCls } from "@/components/admin/ClientFormDialog";
-import { listCompanies, manageLogin, saveCompanyLogin, type CompanySummary, type LoginSummary } from "@/lib/companies.functions";
+import { listCompanies, manageLogin, saveCompanyLogin, updateCompany, type CompanySummary, type LoginSummary } from "@/lib/companies.functions";
 import { formatCNPJ, formatDateTime, isValidCNPJ, onlyDigits } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/empresas")({
@@ -66,6 +66,7 @@ function CompaniesPage() {
   const companies = data?.companies ?? [];
   const superadmins = data?.superadmins ?? [];
   const [target, setTarget] = useState<Target | null>(null);
+  const [editing, setEditing] = useState<CompanySummary | null>(null);
   const [removing, setRemoving] = useState<LoginSummary | null>(null);
   const remove = useMutation({
     mutationFn: async (login: LoginSummary) => {
@@ -116,9 +117,14 @@ function CompaniesPage() {
                         {company.clients} cliente(s) · {company.signatures} assinatura(s) · criada em {formatDateTime(company.createdAt)}
                       </p>
                     </div>
-                    <Button variant="outline" size="sm" aria-label={`Adicionar usuário em ${company.name}`} onClick={() => setTarget({ mode: "login", company })}>
-                      <UserPlus /> Novo usuário
-                    </Button>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Button variant="outline" size="sm" aria-label={`Editar empresa ${company.name}`} onClick={() => setEditing(company)}>
+                        <Pencil /> Editar
+                      </Button>
+                      <Button variant="outline" size="sm" aria-label={`Adicionar usuário em ${company.name}`} onClick={() => setTarget({ mode: "login", company })}>
+                        <UserPlus /> Novo usuário
+                      </Button>
+                    </div>
                   </div>
                   <ul className="mt-2 space-y-0.5">
                     {company.logins.map(loginItem)}
@@ -148,6 +154,7 @@ function CompaniesPage() {
       </section>
 
       <CompanyLoginDialog target={target} onClose={() => setTarget(null)} />
+      {editing && <CompanyEditDialog key={editing.id} company={editing} onClose={() => setEditing(null)} />}
       <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -171,6 +178,49 @@ function CompaniesPage() {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+function CompanyEditDialog({ company, onClose }: { company: CompanySummary; onClose: () => void }) {
+  const save = useServerFn(updateCompany);
+  const qc = useQueryClient();
+  const [name, setName] = useState(company.name);
+  const [cnpj, setCnpj] = useState(company.cnpj ?? "");
+  const valid = name.trim().length >= 2 && (!cnpj || isValidCNPJ(cnpj));
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const result = await save({ data: { companyId: company.id, companyName: name.trim(), companyCnpj: cnpj } });
+      if (!result.ok) throw new Error(result.error);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["companies"] });
+      void qc.invalidateQueries({ queryKey: ["settings"] });
+      toast.success("Empresa atualizada");
+      onClose();
+    },
+    onError: (error: Error) => toast.error(error.message || "Não foi possível salvar a empresa"),
+  });
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !mutation.isPending) onClose(); }}>
+      <DialogContent className="max-w-md rounded-2xl">
+        <DialogHeader>
+          <DialogTitle>Editar empresa</DialogTitle>
+          <DialogDescription>Atualize o nome e o CNPJ. Esses dados também serão usados nas configurações e no termo do PDF.</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (valid && !mutation.isPending) mutation.mutate(); }}>
+          <label className="block text-sm font-semibold">Nome da empresa
+            <input className={fieldCls} value={name} onChange={(event) => setName(event.target.value)} maxLength={160} disabled={mutation.isPending} />
+          </label>
+          <label className="block text-sm font-semibold">CNPJ da empresa
+            <input className={fieldCls} aria-label="CNPJ da empresa" aria-describedby={cnpj && !isValidCNPJ(cnpj) ? "edit-company-cnpj-error" : undefined} inputMode="numeric" placeholder="00.000.000/0000-00" value={formatCNPJ(cnpj)} onChange={(event) => setCnpj(onlyDigits(event.target.value).slice(0, 14))} disabled={mutation.isPending} aria-invalid={!!cnpj && !isValidCNPJ(cnpj)} />
+            {!!cnpj && !isValidCNPJ(cnpj) && <span id="edit-company-cnpj-error" className="mt-1 block text-xs font-normal text-destructive">CNPJ inválido. Confira os números.</span>}
+          </label>
+          <Button type="submit" className="w-full" disabled={!valid || mutation.isPending}>
+            {mutation.isPending && <Loader2 className="size-4 animate-spin" />} Salvar alterações
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

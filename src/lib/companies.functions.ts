@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireAdminBackend } from "./vps/admin-auth";
 import { isValidCNPJ } from "./format";
+import { companyEditSchema } from "./company-edit";
 
 export type LoginSummary = { id: string; name: string; email: string };
 export type CompanySummary = { id: string; name: string; cnpj: string | null; createdAt: string; clients: number; signatures: number; logins: LoginSummary[] };
@@ -22,6 +23,28 @@ async function assertOwner(ctx: { supabase: any; userId: string }) {
 }
 
 type ProfileRef = { name: string | null; email: string | null } | null;
+export const updateCompany = createServerFn({ method: "POST" })
+  .middleware([requireAdminBackend])
+  .inputValidator((d: unknown) => companyEditSchema.parse(d))
+  .handler(async ({ data, context }): Promise<CompanyResult> => {
+    if (process.env["DATABASE_URL"]) return (await import("./vps/companies.server")).updateCompanyLocal(data);
+    await assertOwner(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: previous, error: readError } = await supabaseAdmin.from("app_settings")
+      .select("id, company_name, company_cnpj").eq("company_id", data.companyId).maybeSingle();
+    if (readError) throw new Error("Não foi possível carregar a empresa.");
+    if (!previous) return { ok: false, error: "Empresa não encontrada." };
+    const { error: settingsError } = await supabaseAdmin.from("app_settings").update({ company_name: data.companyName, company_cnpj: data.companyCnpj || null }).eq("id", previous.id);
+    if (settingsError) throw new Error("Não foi possível salvar a empresa.");
+    const { data: updated, error } = await supabaseAdmin.from("companies").update({ name: data.companyName }).eq("id", data.companyId).select("id").maybeSingle();
+    if (error || !updated) {
+      await supabaseAdmin.from("app_settings").update({ company_name: previous.company_name, company_cnpj: previous.company_cnpj }).eq("id", previous.id);
+      throw new Error("Não foi possível salvar a empresa.");
+    }
+    await supabaseAdmin.from("audit_logs").insert({ action: "company.updated", entity: "company", entity_id: data.companyId, actor_id: context.userId, company_id: data.companyId });
+    return { ok: true };
+  });
+
 const toLogin = (id: string, profile: ProfileRef): LoginSummary => ({ id, name: profile?.name ?? "", email: profile?.email ?? "" });
 
 export const listCompanies = createServerFn({ method: "GET" })

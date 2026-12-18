@@ -48,7 +48,7 @@ async function main() {
         await db.query('CREATE TABLE IF NOT EXISTS public.schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
         await db.query('GRANT SELECT, INSERT ON public.schema_migrations TO assinaturas_app');
         let applied = 0;
-        for (const version of ['001_initial', '002_admin_login_attempts', '003_performance', '004_multi_company', '005_superadmin']) {
+        for (const version of ['001_initial', '002_admin_login_attempts', '003_performance', '004_multi_company', '005_superadmin', '006_company_cnpj']) {
           const existing = await db.query('SELECT 1 FROM public.schema_migrations WHERE version = $1', [version]);
           if (existing.rowCount) continue;
           await db.query(await readFile(resolve(`vps/migrations/${version}.sql`), 'utf8'));

@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { PhotoThumb } from "./PhotoThumb";
 import { StatusBadge } from "./StatusBadge";
+import { ExportPdfButton } from "./ExportPdfButton";
+import { DeleteSignatureButton } from "./DeleteSignatureButton";
 import { buildWhatsAppUrl, formatDateTime, formatDocument, signLinkUrl } from "@/lib/format";
 import { settingsQuery, type ClientWithSignatures, type SignatureWithDocuments } from "@/lib/queries";
 
@@ -49,7 +51,9 @@ export function SignatureRow({ client, signature, onView }: SignatureSelection &
             <Button variant="ghost" size="icon" title="Enviar pelo WhatsApp" aria-label="Enviar pelo WhatsApp" onClick={() => toast.error("Cadastre um telefone válido para enviar pelo WhatsApp")}><MessageCircle /></Button>
           )}
         </>}
+        <ExportPdfButton client={client} signature={signature} compact />
         <Button variant="ghost" size="icon" title="Visualizar assinatura" aria-label="Visualizar assinatura" onClick={() => onView({ client, signature })}><Eye /></Button>
+        <DeleteSignatureButton client={client} signature={signature} />
       </div>
     </div>
   );

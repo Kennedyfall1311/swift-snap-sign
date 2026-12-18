@@ -120,6 +120,36 @@ export const generateSignLink = createServerFn({ method: "POST" })
     return { token, signatureId: created.id, expiresAt };
   });
 
+/** Deletes a signature request that was not signed yet, with its attached documents. Signed ones are never deleted. */
+export const deleteSignature = createServerFn({ method: "POST" })
+  .middleware([requireAdminBackend])
+  .inputValidator((d: unknown) => z.object({ signatureId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const meta = reqMeta();
+    if (process.env['DATABASE_URL']) return (await import('./vps/admin.server')).deleteUnsignedSignature(data.signatureId, meta.ip ?? '', meta.ua);
+    await assertAdmin(context);
+    const { supabase, userId } = context;
+    // Read as the caller: the database only returns signatures of the caller's own company.
+    const { data: sig } = await supabase.from("signatures").select("id, client_id, status, title, signature_documents(storage_path)").eq("id", data.signatureId).maybeSingle();
+    if (!sig) throw new Error("Assinatura não encontrada");
+    if (sig.status === "ASSINADO") throw new Error("Assinaturas já assinadas não podem ser excluídas");
+    const { data: deleted, error } = await supabase.from("signatures").delete().eq("id", sig.id).neq("status", "ASSINADO").select("id");
+    if (error || !deleted?.length) throw new Error("Não foi possível excluir a assinatura");
+
+    const paths = ((sig.signature_documents ?? []) as { storage_path: string }[]).map((doc) => doc.storage_path).filter((path) => path.startsWith(`${sig.id}/`) && !path.includes(".."));
+    if (paths.length) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await supabaseAdmin.storage.from("documents").remove(paths);
+    }
+
+    const { data: rest } = await supabase.from("signatures").select("status").eq("client_id", sig.client_id).in("status", ["PENDENTE", "ASSINADO"]);
+    const statuses = (rest ?? []).map((row: { status: string }) => row.status);
+    if (!statuses.includes("PENDENTE") && statuses.includes("ASSINADO")) await supabase.from("clients").update({ status: "ASSINADO" }).eq("id", sig.client_id);
+
+    await supabase.from("audit_logs").insert({ action: "signature.deleted", entity: "signature", entity_id: sig.id, actor_id: userId, ip_address: meta.ip, user_agent: meta.ua, details: { client_id: sig.client_id, title: sig.title, status: sig.status } });
+    return { ok: true };
+  });
+
 export const importClients = createServerFn({ method: "POST" })
   .middleware([requireAdminBackend])
   .inputValidator((d: unknown) => z.object({ rows: z.array(z.object({ codigo: z.string().trim().min(1).max(40), tipo_pessoa: z.enum(["PF", "PJ"]), cpf: z.string().min(11).max(14), name: z.string().trim().min(3).max(120), phone: z.string().max(15), rg: z.string().max(30).nullable(), orgao_expedidor: z.string().max(30).nullable(), apelido: z.string().max(120).nullable(), endereco: z.string().max(180).nullable(), complemento: z.string().max(100).nullable(), bairro: z.string().max(100).nullable(), cidade: z.string().max(100).nullable(), uf: z.string().max(2).nullable(), pais: z.string().max(60), cep: z.string().max(8).nullable(), notes: z.string().max(500).nullable() })).min(1).max(1000) }).parse(d))

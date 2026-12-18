@@ -25,3 +25,5 @@
 - [x] Tela "Empresas" exclusiva do dono do sistema para criar empresas e seus logins
 - [x] Testar que um login não enxerga dados de outra empresa
 - [x] Superadmin: cadastra empresas, usuários e outros superadmins; redefine senha e remove usuários; pode não pertencer a nenhuma empresa
+- [x] Excluir assinaturas que ainda não foram assinadas (assinadas nunca são apagadas)
+- [x] Exportar a assinatura em PDF: documentos anexados + termo de protesto preenchido com a assinatura à mão

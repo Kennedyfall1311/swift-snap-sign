@@ -83,9 +83,9 @@ export async function saveClient(payload: Record<string, string | null>, id?: st
   await database().query('INSERT INTO audit_logs(action,entity,entity_id,actor_id,company_id) VALUES($1,$2,$3,$4,$5)', [id ? 'client.updated' : 'client.created','client',rows[0].id,admin.id,admin.company_id]);
   return { ...rows[0], created_at: iso(rows[0].created_at), updated_at: iso(rows[0].updated_at), signed_at: iso(rows[0].signed_at) };
 }
-export async function saveSettings(data: { company_name: string; logo_data: string | null; whatsapp_message: string; client_intro_text: string; link_expiry_days: number; privacy_text: string }) {
+export async function saveSettings(data: { company_name: string; company_cnpj: string | null; logo_data: string | null; whatsapp_message: string; client_intro_text: string; link_expiry_days: number; privacy_text: string }) {
   const admin = await requireAdmin();
-  await database().query(`UPDATE app_settings SET company_name=$1,logo_data=$2,whatsapp_message=$3,client_intro_text=$4,link_expiry_days=$5,privacy_text=$6 WHERE company_id=$7`, [data.company_name,data.logo_data,data.whatsapp_message,data.client_intro_text,data.link_expiry_days,data.privacy_text,admin.company_id]);
+  await database().query(`UPDATE app_settings SET company_name=$1,logo_data=$2,whatsapp_message=$3,client_intro_text=$4,link_expiry_days=$5,privacy_text=$6,company_cnpj=$8 WHERE company_id=$7`, [data.company_name,data.logo_data,data.whatsapp_message,data.client_intro_text,data.link_expiry_days,data.privacy_text,admin.company_id,data.company_cnpj]);
 }
 export async function createLink(input: { clientId: string; title?: string; description?: string; requirePhoto?: boolean; documents?: {name: string;type: string;data: string}[] }, ip: string, ua: string) {
   const admin = await requireAdmin();
@@ -116,6 +116,30 @@ export async function createLink(input: { clientId: string; title?: string; desc
     return { token, signatureId: rows[0].id as string, expiresAt };
   } catch (error) { await connection.query('ROLLBACK').catch(() => {}); await Promise.all(saved.map(path => deletePrivate('documents',path).catch(() => {}))); throw error; }
   finally { connection.release(); }
+}
+/** Deletes a signature that was not signed yet, with its documents; a signed one is never deleted. */
+export async function deleteUnsignedSignature(id: string, ip: string, ua: string) {
+  const admin = await requireAdmin();
+  const connection = await database().connect();
+  let paths: string[] = [];
+  try {
+    await connection.query('BEGIN');
+    const { rows } = await connection.query('SELECT id,client_id,status,title FROM signatures WHERE id=$1 AND company_id=$2 FOR UPDATE', [id, admin.company_id]);
+    const sig = rows[0];
+    if (!sig) throw new Error('Assinatura não encontrada');
+    if (sig.status === 'ASSINADO') throw new Error('Assinaturas já assinadas não podem ser excluídas');
+    const docs = await connection.query('SELECT storage_path FROM signature_documents WHERE signature_id=$1', [id]);
+    paths = docs.rows.map((row: { storage_path: string }) => row.storage_path);
+    await connection.query('DELETE FROM signature_documents WHERE signature_id=$1', [id]);
+    await connection.query("DELETE FROM signatures WHERE id=$1 AND company_id=$2 AND status<>'ASSINADO'", [id, admin.company_id]);
+    await connection.query(`UPDATE clients SET status='ASSINADO' WHERE id=$1 AND company_id=$2
+      AND NOT EXISTS (SELECT 1 FROM signatures WHERE client_id=$1 AND status='PENDENTE')
+      AND EXISTS (SELECT 1 FROM signatures WHERE client_id=$1 AND status='ASSINADO')`, [sig.client_id, admin.company_id]);
+    await connection.query('INSERT INTO audit_logs(action,entity,entity_id,actor_id,ip_address,user_agent,details,company_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', ['signature.deleted','signature',id,admin.id,ip,ua,JSON.stringify({ client_id: sig.client_id, title: sig.title, status: sig.status }),admin.company_id]);
+    await connection.query('COMMIT');
+  } catch (error) { await connection.query('ROLLBACK'); throw error; } finally { connection.release(); }
+  await Promise.all(paths.map((path) => deletePrivate('documents', path).catch(() => undefined)));
+  return { ok: true };
 }
 export async function importClientRows(rows: Record<string, string | null>[]) {
   const admin = await requireAdmin();

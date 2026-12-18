@@ -220,6 +220,8 @@ pm2 reload ecosystem.config.cjs   # troca os processos um a um, sem derrubar o s
 
 Faça backup antes de atualizar.
 
+O comando `migrate` aplica sozinho o que faltar, incluindo `006_company_cnpj` (campo **CNPJ da empresa** em Configurações, usado no termo de protesto do PDF exportado). A exportação em PDF e a exclusão de assinaturas ainda não assinadas não exigem nenhuma configuração extra no servidor.
+
 ## 10. Backup e restauração
 
 Banco, arquivos e o `app.env` precisam ser salvos juntos:

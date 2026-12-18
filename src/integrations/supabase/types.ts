@@ -17,6 +17,7 @@ export type Database = {
       app_settings: {
         Row: {
           client_intro_text: string
+          company_cnpj: string | null
           company_id: string
           company_name: string
           id: string
@@ -29,6 +30,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           client_intro_text?: string
+          company_cnpj?: string | null
           company_id: string
           company_name?: string
           id?: string
@@ -40,6 +42,7 @@ export type Database = {
         }
         Update: {
           client_intro_text?: string
+          company_cnpj?: string | null
           company_id?: string
           company_name?: string
           id?: string

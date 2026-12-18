@@ -7,6 +7,7 @@ import { StatusBadge } from "./StatusBadge";
 import { formatDateTime, formatDocument, formatPhone, signLinkUrl } from "@/lib/format";
 import { getPrivateFileUrl } from "@/lib/admin.functions";
 import type { SignatureSelection } from "./SignatureRow";
+import { ExportPdfButton } from "./ExportPdfButton";
 
 export function SignatureViewDialog({
   selection,
@@ -54,6 +55,8 @@ export function SignatureViewDialog({
                 <Clock className="size-5" /> AGUARDANDO ASSINATURA
               </div>
             )}
+
+            <ExportPdfButton key={sig.id} client={client} signature={sig} />
 
             <dl className="divide-y divide-border text-sm">
               <Row k="Nome completo" v={sig.signer_name ?? client.name} />

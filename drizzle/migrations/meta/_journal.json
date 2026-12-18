@@ -15,6 +15,13 @@
       "when": 1797619688374,
       "tag": "0001_multi_company_first_admin_and_file_paths",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797621521097,
+      "tag": "0002_company_cnpj_and_keep_signed_signatures",
+      "breakpoints": true
     }
   ]
 }

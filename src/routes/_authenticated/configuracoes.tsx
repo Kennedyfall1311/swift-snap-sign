@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { settingsQuery } from "@/lib/queries";
 import { fieldCls } from "@/components/admin/ClientFormDialog";
 import { importClients } from "@/lib/admin.functions";
-import { isValidDocument, onlyDigits } from "@/lib/format";
+import { formatCNPJ, isValidCNPJ, isValidDocument, onlyDigits } from "@/lib/format";
 import { isVps } from '@/lib/vps/mode';
 import { localSaveSettings } from '@/lib/vps/admin.functions';
 import { localChangePassword } from '@/lib/vps/auth.functions';
@@ -57,6 +57,7 @@ function SettingsPage() {
   const { data: s } = useQuery(settingsQuery);
   const [form, setForm] = useState({
     company_name: "",
+    company_cnpj: "",
     logo_data: null as string | null,
     whatsapp_message: "",
     client_intro_text: "",
@@ -69,6 +70,7 @@ function SettingsPage() {
     if (s)
       setForm({
         company_name: s.company_name,
+        company_cnpj: s.company_cnpj ?? "",
         logo_data: s.logo_data,
         whatsapp_message: s.whatsapp_message,
         client_intro_text: s.client_intro_text,
@@ -83,9 +85,15 @@ function SettingsPage() {
       toast.error("Informe o nome da empresa");
       return;
     }
+    const cnpj = onlyDigits(form.company_cnpj);
+    if (cnpj && !isValidCNPJ(cnpj)) {
+      toast.error("CNPJ da empresa inválido");
+      return;
+    }
+    const values = { ...form, company_cnpj: cnpj || null };
     setSaving(true);
     if (isVps) {
-      try { await localSaveSettings({ data: { ...form, company_name: form.company_name.trim(), link_expiry_days: Math.max(0, Math.min(365, Number(form.link_expiry_days) || 0)) } }); qc.invalidateQueries({ queryKey: ['settings'] }); toast.success('Configurações salvas'); }
+      try { await localSaveSettings({ data: { ...values, company_name: form.company_name.trim(), link_expiry_days: Math.max(0, Math.min(365, Number(form.link_expiry_days) || 0)) } }); qc.invalidateQueries({ queryKey: ['settings'] }); toast.success('Configurações salvas'); }
       catch { toast.error('Não foi possível salvar'); }
       finally { setSaving(false); }
       return;
@@ -93,7 +101,7 @@ function SettingsPage() {
     const { error } = await supabase
       .from("app_settings")
       .update({
-        ...form,
+        ...values,
         company_name: form.company_name.trim(),
         link_expiry_days: Math.max(0, Math.min(365, Number(form.link_expiry_days) || 0)),
       })
@@ -119,6 +127,11 @@ function SettingsPage() {
           <label className="block text-sm font-semibold">
             Nome da empresa
             <input className={fieldCls} value={form.company_name} onChange={(e) => set("company_name", e.target.value)} />
+          </label>
+          <label className="mt-4 block text-sm font-semibold">
+            CNPJ da empresa
+            <input className={fieldCls} inputMode="numeric" placeholder="00.000.000/0000-00" value={formatCNPJ(form.company_cnpj)} onChange={(e) => set("company_cnpj", onlyDigits(e.target.value).slice(0, 14))} />
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">Sai preenchido no termo de protesto do PDF exportado.</span>
           </label>
           <div className="mt-4">
             <p className="text-sm font-semibold">Logo</p>

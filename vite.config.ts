@@ -15,5 +15,9 @@ export default defineConfig({
     server: { entry: "server" },
   },
   // The Lovable preview keeps its managed target; only explicit VPS builds use Node.
-  ...(vpsBuild ? { nitro: { preset: "node-server" } } : {}),
+  ...(vpsBuild ? {
+        // Pre-compressed assets (gzip/brotli) are served as-is by the Node server; the option is valid Nitro config
+        // that the preset wrapper does not list in its types.
+        nitro: { preset: "node-server", compressPublicAssets: true } as { preset: string },
+      } : {}),
 });

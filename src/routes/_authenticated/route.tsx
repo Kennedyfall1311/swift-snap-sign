@@ -6,10 +6,14 @@ import { getLocalAdmin, localLogout } from '@/lib/vps/auth.functions';
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async () => {
+  beforeLoad: async ({ context }) => {
     if (isVps) {
-      const admin = await getLocalAdmin();
-      if (!admin) throw redirect({ to: '/auth' });
+      // Reused for a minute so changing screens does not ask the server again; every data request still checks the session.
+      const admin = await context.queryClient.fetchQuery({ queryKey: ['local-admin'], queryFn: () => getLocalAdmin(), staleTime: 60_000 });
+      if (!admin) {
+        context.queryClient.removeQueries({ queryKey: ['local-admin'] });
+        throw redirect({ to: '/auth' });
+      }
       return { user: { id: admin.id, email: admin.email, name: admin.name }, isAdmin: true };
     }
     const { data, error } = await supabase.auth.getUser();

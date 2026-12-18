@@ -39,7 +39,7 @@ async function hashPassword(password) {
 
 async function main() {
   const [action, emailArg, nameArg] = process.argv.slice(2);
-  if (!['migrate', 'create-admin', 'reset-password'].includes(action)) throw new Error('Uso: node vps/scripts/manage.mjs migrate | create-admin email nome | reset-password email');
+  if (!['migrate', 'cleanup', 'create-admin', 'reset-password'].includes(action)) throw new Error('Uso: node vps/scripts/manage.mjs migrate | cleanup | create-admin email nome | reset-password email');
   await db.connect();
   try {
     if (action === 'migrate') {
@@ -47,21 +47,26 @@ async function main() {
       try {
         await db.query('CREATE TABLE IF NOT EXISTS public.schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
         await db.query('GRANT SELECT, INSERT ON public.schema_migrations TO assinaturas_app');
-        const version = '001_initial';
-        const existing = await db.query('SELECT 1 FROM public.schema_migrations WHERE version = $1', [version]);
-        if (!existing.rowCount) {
-          await db.query(await readFile(resolve('vps/migrations/001_initial.sql'), 'utf8'));
+        let applied = 0;
+        for (const version of ['001_initial', '002_admin_login_attempts', '003_performance']) {
+          const existing = await db.query('SELECT 1 FROM public.schema_migrations WHERE version = $1', [version]);
+          if (existing.rowCount) continue;
+          await db.query(await readFile(resolve(`vps/migrations/${version}.sql`), 'utf8'));
           await db.query('INSERT INTO public.schema_migrations (version) VALUES ($1)', [version]);
-        }
-        const second = '002_admin_login_attempts';
-        const already = await db.query('SELECT 1 FROM public.schema_migrations WHERE version = $1', [second]);
-        if (!already.rowCount) {
-          await db.query(await readFile(resolve('vps/migrations/002_admin_login_attempts.sql'), 'utf8'));
-          await db.query('INSERT INTO public.schema_migrations (version) VALUES ($1)', [second]);
+          applied += 1;
         }
         await db.query('COMMIT');
-        console.log(existing.rowCount && already.rowCount ? 'Banco já atualizado.' : 'Migrações aplicadas.');
+        console.log(applied ? 'Migrações aplicadas.' : 'Banco já atualizado.');
       } catch (error) { await db.query('ROLLBACK'); throw error; }
+      return;
+    }
+    if (action === 'cleanup') {
+      // Remove só registros técnicos vencidos; clientes, assinaturas e auditoria nunca são apagados.
+      const sessions = await db.query("DELETE FROM public.sessions WHERE expires_at < now() OR revoked_at < now() - interval '1 day'");
+      const signs = await db.query("DELETE FROM public.sign_attempts WHERE created_at < now() - interval '1 day'");
+      const logins = await db.query("DELETE FROM public.admin_login_attempts WHERE created_at < now() - interval '1 day'");
+      await db.query('ANALYZE');
+      console.log(`Limpeza concluída: ${sessions.rowCount} sessões, ${signs.rowCount + logins.rowCount} tentativas antigas.`);
       return;
     }
     const email = emailArg?.trim().toLowerCase();

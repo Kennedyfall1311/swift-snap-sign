@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SignatureRow, type SignatureSelection } from "@/components/admin/SignatureRow";
 import { SignatureViewDialog } from "@/components/admin/SignatureViewDialog";
 import { SignatureRequestDialog } from "@/components/admin/SignatureRequestDialog";
+import { ShowMore, usePagedList } from "@/components/admin/ShowMore";
 
 export const Route = createFileRoute("/_authenticated/assinaturas")({
   head: () => ({
@@ -94,6 +95,7 @@ function SignaturesPage() {
   const [filter, setFilter] = useState<Filter>("TODAS");
   const [q, setQ] = useState("");
   const { list, isLoading } = useFilteredSignatures(filter, q);
+  const { visible, remaining, showMore } = usePagedList(list, `${filter}|${q}`);
   const [viewSelection, setViewSelection] = useState<SignatureSelection | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -109,9 +111,10 @@ function SignaturesPage() {
           ) : list.length === 0 ? (
             <p className="px-5 py-12 text-center text-sm text-muted-foreground">Nenhum registro encontrado.</p>
           ) : (
-            list.map(({ client, signature }) => <SignatureRow key={signature.id} client={client} signature={signature} onView={setViewSelection} />)
+            visible.map(({ client, signature }) => <SignatureRow key={signature.id} client={client} signature={signature} onView={setViewSelection} />)
           )}
         </div>
+        <ShowMore remaining={remaining} onClick={showMore} />
       </div>
 
        <SignatureViewDialog selection={viewSelection} onOpenChange={(o) => !o && setViewSelection(null)} />

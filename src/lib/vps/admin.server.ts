@@ -4,10 +4,13 @@ import { deletePrivate, privateUrl, savePrivate, type Bucket } from './files.ser
 import { randomToken, sha256Hex } from '../crypto.server';
 import { requireAdmin } from './auth.server';
 
+let cachedKey: Buffer | undefined;
 function cipherKey() {
+  if (cachedKey) return cachedKey;
   const value = process.env['TOKEN_ENCRYPTION_KEY'];
   if (!value || !/^[a-f0-9]{64}$/.test(value)) throw new Error('TOKEN_ENCRYPTION_KEY precisa ter 64 caracteres hexadecimais');
-  return Buffer.from(value, 'hex');
+  cachedKey = Buffer.from(value, 'hex');
+  return cachedKey;
 }
 function encrypt(token: string) {
   const iv = randomBytes(12);
@@ -38,9 +41,11 @@ export async function listClients() {
       signed_at: iso(client['signed_at'] as Date | null),
       signatures: signatures.map((signature) => {
         const documents = Array.isArray(signature['signature_documents']) ? signature['signature_documents'] as JsonRow[] : [];
+        // The stored hash and ciphertext stay on the server: the panel only needs the link token itself.
+        const { token_ciphertext: ciphertext, token_hash: _hash, ...rest } = signature;
         return {
-          ...signature,
-          token: decrypt(signature['token_ciphertext'] as string),
+          ...rest,
+          token: decrypt(ciphertext as string),
           created_at: iso(signature['created_at'] as Date),
           expires_at: iso(signature['expires_at'] as Date | null),
           signed_at: iso(signature['signed_at'] as Date | null),
@@ -49,6 +54,15 @@ export async function listClients() {
       }),
     };
   });
+}
+/** Cheap fingerprint of the admin lists; the panel reloads them only when it changes. */
+export async function clientsVersion() {
+  await requireAdmin();
+  const { rows } = await database().query(`SELECT c.total AS clients, c.changed, s.total AS signatures, s.signed, s.cancelled FROM
+    (SELECT count(*)::int AS total, max(updated_at) AS changed FROM clients) c,
+    (SELECT count(*)::int AS total, count(*) FILTER (WHERE status='ASSINADO')::int AS signed, count(*) FILTER (WHERE status='CANCELADO')::int AS cancelled FROM signatures) s`);
+  const row = rows[0] as { clients: number; changed: Date | null; signatures: number; signed: number; cancelled: number };
+  return { version: [row.clients, iso(row.changed) ?? '', row.signatures, row.signed, row.cancelled].join('|'), signed: row.signed };
 }
 export async function getSettings() {
   await requireAdmin();

@@ -9,6 +9,7 @@ import { ClientFormDialog } from "@/components/admin/ClientFormDialog";
 import { PhotoThumb } from "@/components/admin/PhotoThumb";
 import { SignatureViewDialog } from "@/components/admin/SignatureViewDialog";
 import type { SignatureSelection } from "@/components/admin/SignatureRow";
+import { ShowMore, usePagedList } from "@/components/admin/ShowMore";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
   head: () => ({
@@ -39,6 +40,7 @@ function ClientsPage() {
       (digits.length > 0 && (client.cpf.includes(digits) || client.phone.includes(digits))),
     );
   }, [clients, q]);
+  const { visible, remaining, showMore } = usePagedList(list, q);
   const [formOpen, setFormOpen] = useState(false);
    const [editing, setEditing] = useState<ClientWithSignatures | null>(null);
    const [viewSelection, setViewSelection] = useState<SignatureSelection | null>(null);
@@ -85,9 +87,10 @@ function ClientsPage() {
           ) : list.length === 0 ? (
             <p className="px-5 py-12 text-center text-sm text-muted-foreground">Nenhum cliente encontrado.</p>
           ) : (
-            list.map((client) => <ClientRegistrationRow key={client.id} client={client} onEdit={() => { setEditing(client); setFormOpen(true); }} />)
+            visible.map((client) => <ClientRegistrationRow key={client.id} client={client} onEdit={() => { setEditing(client); setFormOpen(true); }} />)
           )}
         </div>
+        <ShowMore remaining={remaining} onClick={showMore} />
       </div>
 
       <ClientFormDialog

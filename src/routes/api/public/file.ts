@@ -5,7 +5,7 @@ export const Route = createFileRoute('/api/public/file')({
     GET: async ({ request }) => {
       if (!process.env['DATABASE_URL']) return new Response('Não disponível', { status: 404 });
       const { database } = await import('@/lib/vps/db.server');
-      const { loadPrivate, validBucket, verifyPrivateUrl } = await import('@/lib/vps/files.server');
+      const { openPrivate, validBucket, verifyPrivateUrl } = await import('@/lib/vps/files.server');
       const { currentAdmin } = await import('@/lib/vps/auth.server');
       const q = new URL(request.url).searchParams;
       const bucket = q.get('bucket') ?? '', path = q.get('path') ?? '', scope = q.get('scope') ?? '';
@@ -28,8 +28,11 @@ export const Route = createFileRoute('/api/public/file')({
           rows = result.rows;
         }
         if (!rows[0]) return new Response('Não autorizado', { status: 403 });
-        const bytes = await loadPrivate(bucket, path);
-        return new Response(new Uint8Array(bytes), { headers: { 'Content-Type': rows[0].content_type, 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' } });
+        const file = await openPrivate(bucket, path);
+        // Admin files never change once saved, so the admin's own browser may reuse them until the link expires.
+        const remaining = Math.min(600, Math.max(0, expires - Math.floor(Date.now() / 1000)));
+        const cache = scope.startsWith('admin:') ? `private, max-age=${remaining}` : 'private, no-store';
+        return new Response(file.body, { headers: { 'Content-Type': rows[0].content_type, 'Content-Length': String(file.size), 'Content-Disposition': 'inline', 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' } });
       } catch { return new Response('Arquivo indisponível', { status: 404 }); }
     },
   } },

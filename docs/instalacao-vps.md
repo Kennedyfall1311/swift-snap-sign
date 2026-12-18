@@ -100,9 +100,9 @@ node vps/scripts/manage.mjs create-admin admin@seudominio.com "Nome do administr
 bun run build:vps
 ```
 
-- `migrate` aplica `001_initial` e `002_admin_login_attempts`, registra em `schema_migrations` e pode ser repetido com segurança.
+- `migrate` aplica `001_initial`, `002_admin_login_attempts` e `003_performance` (índices de velocidade), registra em `schema_migrations` e pode ser repetido com segurança.
 - `create-admin` pede a senha no terminal (12 a 128 caracteres, `scrypt`); só funciona se ainda não houver administrador.
-- `build:vps` gera o servidor Node em `.output/server/index.mjs`.
+- `build:vps` gera o servidor Node em `.output/server/index.mjs` e já deixa os arquivos do site compactados (gzip/brotli) em `.output/public`.
 
 Teste local antes do PM2:
 
@@ -123,11 +123,14 @@ module.exports = {
     script: '.output/server/index.mjs',
     cwd: '/opt/assinaturas/app',
     node_args: '--env-file=/opt/assinaturas/app.env',
-    instances: 1,
-    max_memory_restart: '600M',
+    exec_mode: 'cluster',
+    instances: 2,            // um processo por vCPU; em VPS de 1 vCPU use 1
+    max_memory_restart: '500M',
   }],
 };
 ```
+
+O modo `cluster` divide os acessos entre os processos e usa todos os núcleos da VPS. Sessões, limites de tentativas e arquivos ficam no banco e no disco, então qualquer processo atende qualquer pedido. Cada processo abre até 10 conexões com o banco (ajustável com `PG_POOL_MAX` no `app.env`).
 
 ```bash
 pm2 start ecosystem.config.cjs
@@ -143,6 +146,11 @@ Execute o comando que o `pm2 startup` exibir. Use `sudo -iu assinaturas pm2 stat
 `/etc/nginx/sites-available/assinaturas`:
 
 ```nginx
+upstream assinaturas_app {
+    server 127.0.0.1:3000;
+    keepalive 32;            # reaproveita conexões com a aplicação
+}
+
 server {
     listen 80;
     listen [::]:80;
@@ -150,9 +158,18 @@ server {
 
     client_max_body_size 150m; # até 10 documentos de 10 MB codificados
 
+    # Compacta as respostas do painel (listas de clientes e assinaturas).
+    gzip on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_vary on;
+    gzip_types application/json application/x-ndjson text/plain text/css application/javascript image/svg+xml;
+
     location / {
-        proxy_pass http://127.0.0.1:3000;
+        proxy_pass http://assinaturas_app;
         proxy_http_version 1.1;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -174,6 +191,8 @@ sudo certbot renew --dry-run
 
 O cookie de sessão é `Secure`: o login do painel só funciona por HTTPS.
 
+Depois do Certbot, abra o arquivo e troque `listen 443 ssl;` por `listen 443 ssl http2;` (e `listen [::]:443 ssl http2;`), depois `sudo nginx -t && sudo systemctl reload nginx`. Com HTTP/2 o celular baixa a página de assinatura em uma única conexão.
+
 ## 8. Testes antes de liberar
 
 1. Abrir `https://seu-dominio/auth`, entrar com o administrador; abrir `/dashboard` em janela anônima deve voltar para o login.
@@ -181,7 +200,7 @@ O cookie de sessão é `Secure`: o login do painel só funciona por HTTPS.
 3. Criar **duas solicitações para o mesmo cliente** com documentos diferentes e concluir cada link no celular (CPF/CNPJ, foto, assinatura à mão, consentimento).
 4. Confirmar que cada solicitação mantém seus próprios documentos, foto, traço, data/hora e IP, e que a foto do cadastro continua sendo a da primeira assinatura.
 5. Reabrir um link já usado: deve informar que já foi utilizado.
-6. O painel atualiza a lista automaticamente a cada 10 segundos.
+6. Com o painel aberto, concluir uma assinatura no celular: em até 5 segundos aparece o aviso "Nova assinatura concluída" e a lista é atualizada.
 7. Alterar a senha em Configurações (sessões são encerradas) e testar `node vps/scripts/manage.mjs reset-password <email>`.
 8. Após 10 senhas erradas em 15 minutos, o login fica bloqueado temporariamente para aquele IP.
 
@@ -195,7 +214,7 @@ git pull
 bun install --frozen-lockfile
 node vps/scripts/manage.mjs migrate
 bun run build:vps
-pm2 restart assinaturas
+pm2 reload ecosystem.config.cjs   # troca os processos um a um, sem derrubar o site
 ```
 
 Faça backup antes de atualizar.
@@ -299,3 +318,52 @@ docker exec -it assinaturas-postgres psql -U assinaturas_app -d assinaturas
 ```
 
 Adicione `app.env` e `storage-local/` ao `.gitignore`.
+
+
+## 13. Desempenho
+
+O que o sistema já faz sozinho na VPS:
+
+- O painel pergunta ao servidor, a cada 5 segundos, apenas se houve novidade (resposta de poucos bytes). A lista completa só é baixada quando algo muda, e a verificação pausa quando a aba fica em segundo plano.
+- Trocar de tela (Dashboard, Assinaturas, Clientes) reaproveita os dados já carregados.
+- As listas mostram 50 registros por vez ("Mostrar mais") e cada foto só é buscada quando aparece na tela.
+- Fotos, assinaturas e documentos são enviados direto do disco, sem ocupar a memória do servidor, e ficam guardados por até 10 minutos no navegador do administrador.
+- Os arquivos do site são servidos já compactados e com cache de 1 ano.
+
+### 13.1 Ajustar o PostgreSQL (VPS de 2 GB; dobre os valores em 4 GB)
+
+```bash
+sudo -u postgres psql -c "ALTER SYSTEM SET shared_buffers = '512MB'" \
+  -c "ALTER SYSTEM SET effective_cache_size = '1GB'" \
+  -c "ALTER SYSTEM SET work_mem = '16MB'" \
+  -c "ALTER SYSTEM SET maintenance_work_mem = '128MB'" \
+  -c "ALTER SYSTEM SET random_page_cost = 1.1"
+sudo systemctl restart postgresql
+```
+
+`random_page_cost = 1.1` vale para disco SSD/NVMe (o padrão das VPS atuais).
+
+### 13.2 Limpeza diária
+
+Sessões vencidas e registros de tentativas com mais de um dia só ocupam espaço. O comando abaixo apaga apenas isso — clientes, assinaturas, arquivos e auditoria nunca são removidos:
+
+```bash
+sudo -iu assinaturas
+cd /opt/assinaturas/app
+node --env-file=/opt/assinaturas/app.env vps/scripts/manage.mjs cleanup
+```
+
+Para rodar todo dia às 3h15, use `crontab -e` (como `assinaturas`) e adicione, trocando `/usr/bin/node` pelo resultado de `which node`:
+
+```cron
+15 3 * * * cd /opt/assinaturas/app && /usr/bin/node --env-file=/opt/assinaturas/app.env vps/scripts/manage.mjs cleanup >> /opt/assinaturas/cleanup.log 2>&1
+```
+
+### 13.3 Conferir
+
+```bash
+sudo -iu assinaturas pm2 status          # dois processos "online" em modo cluster
+curl -sI -H 'Accept-Encoding: gzip' https://assinaturas.example.com/auth | grep -i content-encoding
+```
+
+Se a VPS tiver mais núcleos, aumente `instances` no `ecosystem.config.cjs` e rode `pm2 reload ecosystem.config.cjs`. Mantenha `instances × PG_POOL_MAX` abaixo de 80 (o PostgreSQL aceita 100 conexões por padrão).

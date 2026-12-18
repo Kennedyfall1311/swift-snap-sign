@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { join, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -35,12 +37,20 @@ export async function savePrivate(bucket: Bucket, path: string, bytes: Buffer) {
 }
 export async function deletePrivate(bucket: Bucket, path: string) { await rm(privatePath(bucket, path), { force: true }); }
 export async function loadPrivate(bucket: Bucket, path: string) { return readFile(privatePath(bucket, path)); }
+/** Streams the file from disk instead of holding it whole in memory. */
+export async function openPrivate(bucket: Bucket, path: string) {
+  const target = privatePath(bucket, path);
+  const info = await stat(target);
+  if (!info.isFile()) throw new Error('Arquivo indisponível');
+  return { size: info.size, body: Readable.toWeb(createReadStream(target)) as ReadableStream<Uint8Array> };
+}
 function signature(bucket: Bucket, path: string, expires: number, scope: string) {
   return createHmac('sha256', secret()).update(`${bucket}\n${path}\n${expires}\n${scope}`).digest('hex');
 }
 export function privateUrl(bucket: Bucket, path: string, scope: string, seconds = 600) {
   privatePath(bucket, path);
-  const expires = Math.floor(Date.now() / 1000) + seconds;
+  // Rounded to a window so the same file keeps the same address for a while and the browser can reuse its copy.
+  const expires = (Math.floor(Date.now() / 1000 / seconds) + 2) * seconds;
   const query = new URLSearchParams({ bucket, path, scope, expires: String(expires), sig: signature(bucket, path, expires, scope) });
   return `/api/public/file?${query}`;
 }

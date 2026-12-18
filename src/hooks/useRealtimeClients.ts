@@ -6,9 +6,10 @@ import { isVps } from "@/lib/vps/mode";
 import { localClientsVersion } from "@/lib/vps/admin.functions";
 
 /** Keeps the admin lists fresh when a client signs. */
-export function useRealtimeClients() {
+export function useRealtimeClients(enabled = true) {
   const queryClient = useQueryClient();
   useEffect(() => {
+    if (!enabled) return;
     if (isVps) {
       // Asks the server for a tiny fingerprint and reloads the lists only when something changed.
       let last: { version: string; signed: number } | null = null;
@@ -54,5 +55,5 @@ export function useRealtimeClients() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [queryClient]);
+  }, [queryClient, enabled]);
 }

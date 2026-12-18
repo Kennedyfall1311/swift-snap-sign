@@ -100,7 +100,7 @@ node vps/scripts/manage.mjs create-admin admin@seudominio.com "Nome do administr
 bun run build:vps
 ```
 
-- `migrate` aplica `001_initial`, `002_admin_login_attempts`, `003_performance` (índices de velocidade) e `004_multi_company` (separação por empresa), registra em `schema_migrations` e pode ser repetido com segurança.
+- `migrate` aplica `001_initial`, `002_admin_login_attempts`, `003_performance` (índices de velocidade), `004_multi_company` (separação por empresa) e `005_superadmin` (superadmin sem empresa), registra em `schema_migrations` e pode ser repetido com segurança.
 - O administrador criado por `create-admin` é o **dono do sistema**: fica na primeira empresa e é o único que cria outras empresas e logins, pela tela **Empresas** do painel (seção 14).
 - `create-admin` pede a senha no terminal (12 a 128 caracteres, `scrypt`); só funciona se ainda não houver administrador. Os demais logins são criados pelo painel.
 - `build:vps` gera o servidor Node em `.output/server/index.mjs` e já deixa os arquivos do site compactados (gzip/brotli) em `.output/public`.
@@ -374,9 +374,11 @@ Se a VPS tiver mais núcleos, aumente `instances` no `ecosystem.config.cjs` e ro
 
 O sistema é multiempresa: cada login pertence a uma empresa e vê somente os clientes, assinaturas, documentos, fotos e configurações dela. Nada é compartilhado entre empresas.
 
-- **Dono do sistema:** o administrador criado por `create-admin`. Só ele vê o menu **Empresas**.
+- **Superadmin:** o administrador criado por `create-admin` é o primeiro superadmin. Só superadmins veem o menu **Empresas**, onde cadastram empresas e usuários.
+- **Mais superadmins:** Empresas → Novo superadmin. Um superadmin criado ali não pertence a nenhuma empresa: ao entrar, vê somente a tela Empresas, sem clientes nem assinaturas.
+- **Redefinir senha ou remover um usuário:** Empresas → ícone de chave ou de lixeira ao lado do usuário. Ninguém remove o próprio login.
 - **Criar uma empresa:** Empresas → Nova empresa. Informe o nome da empresa, o nome do responsável, o e-mail de acesso e uma senha inicial (mínimo de 12 caracteres). A empresa já nasce com configurações próprias (nome, logo, mensagem do WhatsApp, aviso de privacidade).
-- **Mais logins na mesma empresa:** Empresas → botão "Adicionar login" na linha da empresa.
+- **Mais usuários na mesma empresa:** Empresas → botão "Novo usuário" na linha da empresa.
 - **Código do cliente:** é único dentro de cada empresa; duas empresas podem usar o mesmo código. A importação de CSV grava sempre na empresa de quem importou.
 - **Senha esquecida:** `node vps/scripts/manage.mjs reset-password <email>` funciona para o login de qualquer empresa.
 - **Atualizando uma instalação antiga:** ao rodar `migrate`, todos os dados que já existiam ficam na primeira empresa (com o nome que estava em Configurações) e os administradores existentes passam a ser donos do sistema.

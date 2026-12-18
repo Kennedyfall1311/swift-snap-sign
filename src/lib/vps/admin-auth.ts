@@ -6,8 +6,10 @@ import type { Database } from '@/integrations/supabase/types';
 /** Checks the active backend on every request; never trusts a client mode flag. */
 export const requireAdminBackend = createMiddleware({ type: 'function' }).server(async ({ next }) => {
   if (process.env['DATABASE_URL']) {
-    const { requireAdmin } = await import('./auth.server');
-    const admin = await requireAdmin();
+    // Any signed-in login passes here; each handler then checks the company or the superadmin flag itself.
+    const { currentAdmin } = await import('./auth.server');
+    const admin = await currentAdmin();
+    if (!admin) throw new Error('Acesso negado');
     return next({ context: { userId: admin.id, supabase: null as unknown as ReturnType<typeof createClient<Database>> } });
   }
   const url = process.env['SUPABASE_URL'], key = process.env['SUPABASE_PUBLISHABLE_KEY'];

@@ -6,7 +6,11 @@ import { getLocalAdmin, localLogout } from '@/lib/vps/auth.functions';
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async ({ context }) => {
+  beforeLoad: async ({ context, location }) => {
+    // A superadmin without a company has only the Empresas screen.
+    const onlyCompanies = (hasCompany: boolean) => {
+      if (!hasCompany && location.pathname !== "/empresas") throw redirect({ to: "/empresas" });
+    };
     if (isVps) {
       // Reused for a minute so changing screens does not ask the server again; every data request still checks the session.
       const admin = await context.queryClient.fetchQuery({ queryKey: ['local-admin'], queryFn: () => getLocalAdmin(), staleTime: 60_000 });
@@ -14,31 +18,34 @@ export const Route = createFileRoute("/_authenticated")({
         context.queryClient.removeQueries({ queryKey: ['local-admin'] });
         throw redirect({ to: '/auth' });
       }
-      return { user: { id: admin.id, email: admin.email, name: admin.name }, isAdmin: true, isOwner: admin.is_owner };
+      if (admin.is_owner) onlyCompanies(!!admin.company_id);
+      return { user: { id: admin.id, email: admin.email, name: admin.name }, isAdmin: !!admin.company_id || admin.is_owner, isOwner: admin.is_owner, hasCompany: !!admin.company_id };
     }
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) throw redirect({ to: "/auth" });
-    // A login works only when it is an administrator linked to a company; the owner flag only shows the Empresas screen.
+    // A login works when it is an administrator linked to a company, or a superadmin (who manages companies and logins).
     const [{ data: role }, { data: membership }, { data: owner }] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", data.user.id).eq("role", "admin").maybeSingle(),
       supabase.from("company_users").select("company_id").eq("user_id", data.user.id).maybeSingle(),
       supabase.from("platform_owners").select("user_id").eq("user_id", data.user.id).maybeSingle(),
     ]);
+    if (role && owner) onlyCompanies(!!membership);
     return {
       user: {
         id: data.user.id,
         email: data.user.email ?? "",
         name: (data.user.user_metadata?.["name"] as string | undefined) ?? undefined,
       },
-      isAdmin: !!role && !!membership,
-      isOwner: !!owner,
+      isAdmin: !!role && (!!membership || !!owner),
+      isOwner: !!role && !!owner,
+      hasCompany: !!membership,
     };
   },
   component: AuthenticatedLayout,
 });
 
 function AuthenticatedLayout() {
-  const { user, isAdmin, isOwner } = Route.useRouteContext();
+  const { user, isAdmin, isOwner, hasCompany } = Route.useRouteContext();
   const name = user.name;
 
   if (!isAdmin) {
@@ -64,7 +71,7 @@ function AuthenticatedLayout() {
   }
 
   return (
-    <AdminShell userEmail={user.email} userName={name} isOwner={isOwner}>
+    <AdminShell userEmail={user.email} userName={name} isOwner={isOwner} hasCompany={hasCompany}>
       <Outlet />
     </AdminShell>
   );

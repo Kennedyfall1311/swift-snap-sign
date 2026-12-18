@@ -23,9 +23,10 @@ export const localChangePassword = createServerFn({ method: 'POST' })
   .inputValidator((data: unknown) => z.object({ current: z.string().min(1), next: z.string().min(12).max(128) }).parse(data))
   .handler(async ({ data }) => {
     if (!process.env['DATABASE_URL']) throw new Error('Não disponível');
-    const { requireAdmin, verifyPassword, hashPassword } = await import('./auth.server');
+    const { currentAdmin, verifyPassword, hashPassword } = await import('./auth.server');
     const { database } = await import('./db.server');
-    const admin = await requireAdmin();
+    const admin = await currentAdmin();
+    if (!admin) throw new Error('Acesso negado');
     const { rows } = await database().query('SELECT password_hash FROM users WHERE id=$1', [admin.id]);
     if (!rows[0] || !(await verifyPassword(data.current, rows[0].password_hash))) return { ok: false };
     await database().query('UPDATE users SET password_hash=$1 WHERE id=$2', [await hashPassword(data.next), admin.id]);

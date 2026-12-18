@@ -24,3 +24,4 @@
 - [x] Multiempresa: separar clientes, assinaturas, arquivos e configurações por empresa (Cloud e VPS)
 - [x] Tela "Empresas" exclusiva do dono do sistema para criar empresas e seus logins
 - [x] Testar que um login não enxerga dados de outra empresa
+- [x] Superadmin: cadastra empresas, usuários e outros superadmins; redefine senha e remove usuários; pode não pertencer a nenhuma empresa

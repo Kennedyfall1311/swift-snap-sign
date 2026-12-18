@@ -13,21 +13,23 @@ const baseNav = [
   { to: "/clientes", label: "Clientes", icon: Users },
   { to: "/configuracoes", label: "Configurações", icon: Settings },
 ] as const;
-const ownerNav = [...baseNav, { to: "/empresas", label: "Empresas", icon: Building2 }] as const;
+const companiesNav = [{ to: "/empresas", label: "Empresas", icon: Building2 }] as const;
 
 export function AdminShell({
   children,
   userEmail,
   userName,
   isOwner = false,
+  hasCompany = true,
 }: {
   children: ReactNode;
   userEmail?: string | undefined;
   userName?: string | undefined;
   isOwner?: boolean;
+  hasCompany?: boolean;
 }) {
-  useRealtimeClients();
-  const nav = isOwner ? ownerNav : baseNav;
+  useRealtimeClients(hasCompany);
+  const nav = [...(hasCompany ? baseNav : []), ...(isOwner ? companiesNav : [])];
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -69,7 +71,7 @@ export function AdminShell({
             </nav>
           </div>
           <div className="rounded-xl bg-sidebar-accent p-3">
-            <p className="text-[11px] font-medium text-sidebar-foreground">Conectado como</p>
+            <p className="text-[11px] font-medium text-sidebar-foreground">{isOwner ? "Superadmin" : "Conectado como"}</p>
             <p className="mt-0.5 truncate text-sm font-semibold text-sidebar-accent-foreground">{userName || "Administrador"}</p>
             <p className="truncate text-[11px] text-sidebar-foreground">{userEmail}</p>
             <button
@@ -98,7 +100,7 @@ export function AdminShell({
         </div>
       </div>
 
-      <nav className={`fixed inset-x-0 bottom-0 z-20 grid ${isOwner ? "grid-cols-5" : "grid-cols-4"} border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden`}>
+      <nav className={`fixed inset-x-0 bottom-0 z-20 grid ${nav.length === 5 ? "grid-cols-5" : nav.length === 4 ? "grid-cols-4" : "grid-cols-1"} border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden`}>
         {nav.map(({ to, label, icon: Icon }) => (
           <Link
             key={to}

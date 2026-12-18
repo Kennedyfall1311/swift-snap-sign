@@ -16,3 +16,4 @@
 - Use cookie-only server function calls in VPS builds and attach managed bearer tokens only in Cloud builds, because local sessions cannot depend on managed auth configuration.
 - Scope every tenant-owned row by `company_id`: Cloud enforces it in RLS through `private.current_company_id()`, VPS adds `company_id` to every query from the session's admin, because a login must never read another company's data.
 - Hand out private files only after confirming, as the caller, that a record of the caller's company references the path, because file links are minted with privileged access.
+- A superadmin may belong to no company: handlers for company data require a company on the session, and only the company/login management handlers accept a company-less superadmin, because managing tenants must never grant access to their data.

@@ -16,7 +16,7 @@ export const Route = createFileRoute('/api/public/file')({
         let rows: { content_type: string }[];
         if (scope.startsWith('admin:')) {
           const admin = await currentAdmin();
-          if (!admin || scope !== `admin:${admin.id}`) return new Response('Não autorizado', { status: 403 });
+          if (!admin?.company_id || scope !== `admin:${admin.id}`) return new Response('Não autorizado', { status: 403 });
           const { fileContentType } = await import('@/lib/vps/admin.server');
           const type = await fileContentType(bucket, path, admin.company_id);
           rows = type ? [{ content_type: type }] : [];

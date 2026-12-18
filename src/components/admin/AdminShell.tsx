@@ -1,29 +1,33 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { LayoutDashboard, PenLine, Users, Settings, LogOut, ShieldCheck } from "lucide-react";
+import { Building2, LayoutDashboard, PenLine, Users, Settings, LogOut, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeClients } from "@/hooks/useRealtimeClients";
 import { isVps } from '@/lib/vps/mode';
 import { localLogout } from '@/lib/vps/auth.functions';
 
-const nav = [
+const baseNav = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/assinaturas", label: "Assinaturas", icon: PenLine },
   { to: "/clientes", label: "Clientes", icon: Users },
   { to: "/configuracoes", label: "Configurações", icon: Settings },
 ] as const;
+const ownerNav = [...baseNav, { to: "/empresas", label: "Empresas", icon: Building2 }] as const;
 
 export function AdminShell({
   children,
   userEmail,
   userName,
+  isOwner = false,
 }: {
   children: ReactNode;
   userEmail?: string | undefined;
   userName?: string | undefined;
+  isOwner?: boolean;
 }) {
   useRealtimeClients();
+  const nav = isOwner ? ownerNav : baseNav;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -94,7 +98,7 @@ export function AdminShell({
         </div>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav className={`fixed inset-x-0 bottom-0 z-20 grid ${isOwner ? "grid-cols-5" : "grid-cols-4"} border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden`}>
         {nav.map(({ to, label, icon: Icon }) => (
           <Link
             key={to}

@@ -96,7 +96,7 @@ function SettingsPage() {
         company_name: form.company_name.trim(),
         link_expiry_days: Math.max(0, Math.min(365, Number(form.link_expiry_days) || 0)),
       })
-      .eq("id", "default");
+      .eq("id", s?.id ?? "");
     setSaving(false);
     if (error) {
       toast.error("Não foi possível salvar");

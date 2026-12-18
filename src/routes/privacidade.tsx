@@ -3,7 +3,13 @@ import { ShieldCheck } from "lucide-react";
 import { getPublicSettings } from "@/lib/settings.functions";
 
 export const Route = createFileRoute("/privacidade")({
-  loader: () => getPublicSettings(),
+  // Opened from a signature link, the page shows that company's own notice.
+  validateSearch: (search: Record<string, unknown>): { t?: string } => {
+    const token = search["t"];
+    return typeof token === "string" && /^[a-f0-9]{64}$/.test(token) ? { t: token } : {};
+  },
+  loaderDeps: ({ search }) => ({ t: search.t }),
+  loader: ({ deps }) => getPublicSettings({ data: deps.t ? { token: deps.t } : {} }),
   head: () => ({
     meta: [
       { title: "Política de Privacidade — Verifica" },

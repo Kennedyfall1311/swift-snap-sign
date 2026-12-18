@@ -21,3 +21,6 @@
 - [x] Validar a instalação VPS de ponta a ponta antes de apresentá-la como executável
 - [x] Corrigir os erros atuais da versão VPS e atualizar o manual somente com comandos validados
 - [x] Melhorar o desempenho da versão VPS (verificação leve de novidades, listas paginadas, arquivos em fluxo, cluster PM2, Nginx e PostgreSQL ajustados)
+- [x] Multiempresa: separar clientes, assinaturas, arquivos e configurações por empresa (Cloud e VPS)
+- [x] Tela "Empresas" exclusiva do dono do sistema para criar empresas e seus logins
+- [x] Testar que um login não enxerga dados de outra empresa

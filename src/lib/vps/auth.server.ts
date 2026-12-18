@@ -31,14 +31,20 @@ export async function hashPassword(password: string) {
 export async function currentAdmin() {
   const token = getCookie(COOKIE);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const { rows } = await database().query(`SELECT u.id,u.email,u.name FROM sessions s
+  const { rows } = await database().query(`SELECT u.id,u.email,u.name,u.company_id,u.is_owner FROM sessions s
     JOIN users u ON u.id=s.user_id JOIN user_roles r ON r.user_id=u.id AND r.role='admin'
     WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at > now()`, [tokenHash(token)]);
-  return (rows[0] ?? null) as { id: string; email: string; name: string } | null;
+  return (rows[0] ?? null) as { id: string; email: string; name: string; company_id: string; is_owner: boolean } | null;
 }
 export async function requireAdmin() {
   const admin = await currentAdmin();
   if (!admin) throw new Error('Acesso negado');
+  return admin;
+}
+/** Only the platform owner manages companies and their logins. */
+export async function requireOwner() {
+  const admin = await requireAdmin();
+  if (!admin.is_owner) throw new Error('Acesso negado');
   return admin;
 }
 export async function login(email: string, password: string) {

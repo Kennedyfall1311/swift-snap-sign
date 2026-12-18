@@ -48,7 +48,7 @@ async function main() {
         await db.query('CREATE TABLE IF NOT EXISTS public.schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
         await db.query('GRANT SELECT, INSERT ON public.schema_migrations TO assinaturas_app');
         let applied = 0;
-        for (const version of ['001_initial', '002_admin_login_attempts', '003_performance']) {
+        for (const version of ['001_initial', '002_admin_login_attempts', '003_performance', '004_multi_company']) {
           const existing = await db.query('SELECT 1 FROM public.schema_migrations WHERE version = $1', [version]);
           if (existing.rowCount) continue;
           await db.query(await readFile(resolve(`vps/migrations/${version}.sql`), 'utf8'));
@@ -79,7 +79,10 @@ async function main() {
         await db.query('LOCK TABLE public.user_roles IN EXCLUSIVE MODE');
         const admins = await db.query("SELECT 1 FROM public.user_roles WHERE role = 'admin' LIMIT 1");
         if (admins.rowCount) throw new Error('Já existe administrador. Use reset-password se necessário.');
-        const { rows } = await db.query('INSERT INTO public.users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id', [nameArg.trim(), email, passwordHash]);
+        // O primeiro administrador é o dono do sistema e fica na primeira empresa; as demais empresas são criadas pelo painel.
+        const company = await db.query('SELECT id FROM public.companies ORDER BY created_at LIMIT 1');
+        if (!company.rowCount) throw new Error('Execute "migrate" antes de criar o administrador');
+        const { rows } = await db.query('INSERT INTO public.users (name, email, password_hash, company_id, is_owner) VALUES ($1, $2, $3, $4, true) RETURNING id', [nameArg.trim(), email, passwordHash, company.rows[0].id]);
         await db.query("INSERT INTO public.user_roles (user_id, role) VALUES ($1, 'admin')", [rows[0].id]);
       } else {
         const result = await db.query("UPDATE public.users SET password_hash = $1 WHERE email = $2 AND id IN (SELECT user_id FROM public.user_roles WHERE role = 'admin') RETURNING id", [passwordHash, email]);

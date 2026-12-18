@@ -17,6 +17,7 @@ export type Database = {
       app_settings: {
         Row: {
           client_intro_text: string
+          company_id: string
           company_name: string
           id: string
           link_expiry_days: number
@@ -28,6 +29,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           client_intro_text?: string
+          company_id: string
           company_name?: string
           id?: string
           link_expiry_days?: number
@@ -38,6 +40,7 @@ export type Database = {
         }
         Update: {
           client_intro_text?: string
+          company_id?: string
           company_name?: string
           id?: string
           link_expiry_days?: number
@@ -46,12 +49,21 @@ export type Database = {
           updated_at?: string
           whatsapp_message?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "app_settings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       audit_logs: {
         Row: {
           action: string
           actor_id: string | null
+          company_id: string | null
           created_at: string
           details: Json | null
           entity: string | null
@@ -64,6 +76,7 @@ export type Database = {
         Insert: {
           action: string
           actor_id?: string | null
+          company_id?: string | null
           created_at?: string
           details?: Json | null
           entity?: string | null
@@ -75,6 +88,7 @@ export type Database = {
         Update: {
           action?: string
           actor_id?: string | null
+          company_id?: string | null
           created_at?: string
           details?: Json | null
           entity?: string | null
@@ -83,7 +97,15 @@ export type Database = {
           ip_address?: string | null
           user_agent?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       clients: {
         Row: {
@@ -92,6 +114,7 @@ export type Database = {
           cep: string | null
           cidade: string | null
           codigo: string
+          company_id: string
           complemento: string | null
           cpf: string
           created_at: string
@@ -118,6 +141,7 @@ export type Database = {
           cep?: string | null
           cidade?: string | null
           codigo: string
+          company_id?: string
           complemento?: string | null
           cpf: string
           created_at?: string
@@ -143,6 +167,7 @@ export type Database = {
           cep?: string | null
           cidade?: string | null
           codigo?: string
+          company_id?: string
           complemento?: string | null
           cpf?: string
           created_at?: string
@@ -162,7 +187,92 @@ export type Database = {
           uf?: string | null
           updated_at?: string
         }
+        Relationships: [
+          {
+            foreignKeyName: "clients_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      companies: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
         Relationships: []
+      }
+      company_users: {
+        Row: {
+          company_id: string
+          created_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_id: string
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_users_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "company_users_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_owners: {
+        Row: {
+          created_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_owners_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {
@@ -256,6 +366,7 @@ export type Database = {
       signatures: {
         Row: {
           client_id: string
+          company_id: string
           created_at: string
           description: string | null
           expires_at: string | null
@@ -277,6 +388,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           client_id: string
+          company_id?: string
           created_at?: string
           description?: string | null
           expires_at?: string | null
@@ -297,6 +409,7 @@ export type Database = {
         }
         Update: {
           client_id?: string
+          company_id?: string
           created_at?: string
           description?: string | null
           expires_at?: string | null
@@ -321,6 +434,13 @@ export type Database = {
             columns: ["client_id"]
             isOneToOne: false
             referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "signatures_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]

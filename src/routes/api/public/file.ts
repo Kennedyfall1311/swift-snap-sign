@@ -17,10 +17,9 @@ export const Route = createFileRoute('/api/public/file')({
         if (scope.startsWith('admin:')) {
           const admin = await currentAdmin();
           if (!admin || scope !== `admin:${admin.id}`) return new Response('Não autorizado', { status: 403 });
-          const table = bucket === 'documents' ? 'signature_documents' : 'signatures';
-          const field = bucket === 'documents' ? 'storage_path' : bucket === 'photos' ? 'photo_path' : 'signature_path';
-          const result = await database().query(`SELECT ${bucket === 'documents' ? 'content_type' : bucket === 'photos' ? "'image/jpeg'" : "'image/png'"} AS content_type FROM ${table} WHERE ${field}=$1 UNION SELECT 'image/jpeg' AS content_type FROM clients WHERE $2='photos' AND photo_path=$1`, [path,bucket]);
-          rows = result.rows;
+          const { fileContentType } = await import('@/lib/vps/admin.server');
+          const type = await fileContentType(bucket, path, admin.company_id);
+          rows = type ? [{ content_type: type }] : [];
         } else {
           if (bucket !== 'documents') return new Response('Não autorizado', { status: 403 });
           const result = await database().query(`SELECT d.content_type FROM signature_documents d JOIN signatures s ON s.id=d.signature_id

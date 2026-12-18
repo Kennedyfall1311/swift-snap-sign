@@ -14,30 +14,31 @@ export const Route = createFileRoute("/_authenticated")({
         context.queryClient.removeQueries({ queryKey: ['local-admin'] });
         throw redirect({ to: '/auth' });
       }
-      return { user: { id: admin.id, email: admin.email, name: admin.name }, isAdmin: true };
+      return { user: { id: admin.id, email: admin.email, name: admin.name }, isAdmin: true, isOwner: admin.is_owner };
     }
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) throw redirect({ to: "/auth" });
-    const { data: role } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", data.user.id)
-      .eq("role", "admin")
-      .maybeSingle();
+    // A login works only when it is an administrator linked to a company; the owner flag only shows the Empresas screen.
+    const [{ data: role }, { data: membership }, { data: owner }] = await Promise.all([
+      supabase.from("user_roles").select("role").eq("user_id", data.user.id).eq("role", "admin").maybeSingle(),
+      supabase.from("company_users").select("company_id").eq("user_id", data.user.id).maybeSingle(),
+      supabase.from("platform_owners").select("user_id").eq("user_id", data.user.id).maybeSingle(),
+    ]);
     return {
       user: {
         id: data.user.id,
         email: data.user.email ?? "",
         name: (data.user.user_metadata?.["name"] as string | undefined) ?? undefined,
       },
-      isAdmin: !!role,
+      isAdmin: !!role && !!membership,
+      isOwner: !!owner,
     };
   },
   component: AuthenticatedLayout,
 });
 
 function AuthenticatedLayout() {
-  const { user, isAdmin } = Route.useRouteContext();
+  const { user, isAdmin, isOwner } = Route.useRouteContext();
   const name = user.name;
 
   if (!isAdmin) {
@@ -63,7 +64,7 @@ function AuthenticatedLayout() {
   }
 
   return (
-    <AdminShell userEmail={user.email} userName={name}>
+    <AdminShell userEmail={user.email} userName={name} isOwner={isOwner}>
       <Outlet />
     </AdminShell>
   );

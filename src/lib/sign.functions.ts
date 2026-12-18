@@ -49,7 +49,7 @@ export const getSignLinkInfo = createServerFn({ method: "POST" })
     const tokenHash = await sha256Hex(data.token);
     const { data: sig } = await supabaseAdmin
       .from("signatures")
-      .select("id, status, expires_at, client_id, title, description, require_photo, clients(name, status, tipo_pessoa), signature_documents(file_name, storage_path, content_type)")
+      .select("id, status, expires_at, client_id, company_id, title, description, require_photo, clients(name, status, tipo_pessoa), signature_documents(file_name, storage_path, content_type)")
       .eq("token_hash", tokenHash)
       .maybeSingle();
 
@@ -64,8 +64,8 @@ export const getSignLinkInfo = createServerFn({ method: "POST" })
     const { data: settings } = await supabaseAdmin
       .from("app_settings")
       .select("company_name, logo_data, client_intro_text, privacy_text")
-      .eq("id", "default")
-      .single();
+      .eq("company_id", sig.company_id)
+      .maybeSingle();
 
     const client = sig.clients as unknown as { name: string; tipo_pessoa: string } | null;
     const docs = (sig.signature_documents ?? []) as unknown as { file_name: string; storage_path: string; content_type: string }[];
@@ -122,7 +122,7 @@ export const submitSignature = createServerFn({ method: "POST" })
 
     const { data: sig } = await supabaseAdmin
       .from("signatures")
-      .select("id, status, expires_at, client_id, require_photo, clients(tipo_pessoa)")
+      .select("id, status, expires_at, client_id, company_id, require_photo, clients(tipo_pessoa)")
       .eq("token_hash", tokenHash)
       .maybeSingle();
 
@@ -198,6 +198,7 @@ export const submitSignature = createServerFn({ method: "POST" })
         action: "signature.confirmed",
         entity: "signature",
         entity_id: sig.id,
+        company_id: sig.company_id,
         ip_address: ip,
         user_agent: ua,
         details: { client_id: sig.client_id },

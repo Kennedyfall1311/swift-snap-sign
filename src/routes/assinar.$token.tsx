@@ -177,7 +177,7 @@ function SignPage() {
       <div className="border-t border-border px-6 py-4">
         <p className="mx-auto max-w-md text-[11px] leading-relaxed text-muted-foreground">
           {info.privacyText}{" "}
-          <Link to="/privacidade" className="underline">
+          <Link to="/privacidade" search={{ t: token }} className="underline">
             Política de privacidade
           </Link>
         </p>

@@ -13,6 +13,26 @@ async function assertAdmin(ctx: { supabase: any; userId: string }) {
   if (!data) throw new Error("Acesso negado");
 }
 
+/**
+ * Files are handed out with a privileged link, so first confirm — as the caller, under the
+ * database's company rules — that a record of the caller's own company points at this file.
+ */
+async function ownsFile(supabase: any, bucket: "photos" | "documents" | "signature-marks", path: string): Promise<boolean> {
+  if (bucket === "documents") {
+    const { data } = await supabase.from("signature_documents").select("id").eq("storage_path", path).limit(1);
+    return !!data?.length;
+  }
+  if (bucket === "signature-marks") {
+    const { data } = await supabase.from("signatures").select("id").eq("signature_path", path).limit(1);
+    return !!data?.length;
+  }
+  const [signatures, clients] = await Promise.all([
+    supabase.from("signatures").select("id").eq("photo_path", path).limit(1),
+    supabase.from("clients").select("id").eq("photo_path", path).limit(1),
+  ]);
+  return !!signatures.data?.length || !!clients.data?.length;
+}
+
 function reqMeta() {
   const h = getRequest().headers;
   return {
@@ -51,8 +71,8 @@ export const generateSignLink = createServerFn({ method: "POST" })
     const { data: settings } = await supabase
       .from("app_settings")
       .select("link_expiry_days")
-      .eq("id", "default")
-      .single();
+      .limit(1)
+      .maybeSingle();
     const days = settings?.link_expiry_days ?? 0;
     const expiresAt = days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : null;
 
@@ -107,7 +127,7 @@ export const importClients = createServerFn({ method: "POST" })
     if (process.env['DATABASE_URL']) return (await import('./vps/admin.server')).importClientRows(data.rows);
     await assertAdmin(context);
     const rows = data.rows.map((row) => ({ ...row, created_by: context.userId }));
-    const { error } = await context.supabase.from("clients").upsert(rows, { onConflict: "codigo" });
+    const { error } = await context.supabase.from("clients").upsert(rows, { onConflict: "company_id,codigo" });
     if (error) throw new Error("Não foi possível importar os clientes");
     return { imported: rows.length };
   });
@@ -120,6 +140,7 @@ export const getPhotoUrl = createServerFn({ method: "POST" })
     if (process.env['DATABASE_URL']) return (await import('./vps/admin.server')).fileLink('photos', data.path);
     await assertAdmin(context);
     if (data.path.includes("..")) throw new Error("Caminho inválido");
+    if (!(await ownsFile(context.supabase, "photos", data.path))) throw new Error("Foto indisponível");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: signed, error } = await supabaseAdmin.storage
       .from("photos")
@@ -135,6 +156,7 @@ export const getPrivateFileUrl = createServerFn({ method: "POST" })
     if (process.env['DATABASE_URL']) return (await import('./vps/admin.server')).fileLink(data.bucket, data.path);
     await assertAdmin(context);
     if (data.path.includes("..")) throw new Error("Caminho inválido");
+    if (!(await ownsFile(context.supabase, data.bucket, data.path))) throw new Error("Arquivo indisponível");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: signed, error } = await supabaseAdmin.storage.from(data.bucket).createSignedUrl(data.path, 60 * 10);
     if (error || !signed) throw new Error("Arquivo indisponível");
@@ -159,7 +181,7 @@ export const logAudit = createServerFn({ method: "POST" })
       const { database } = await import('./vps/db.server');
       const admin = await requireAdmin();
       const meta = reqMeta();
-      await database().query('INSERT INTO audit_logs(action,entity,entity_id,actor_id,ip_address,user_agent,details) VALUES($1,$2,$3,$4,$5,$6,$7)', [data.action,data.entity ?? null,data.entityId ?? null,admin.id,meta.ip,meta.ua,JSON.stringify(data.details ?? null)]);
+      await database().query('INSERT INTO audit_logs(action,entity,entity_id,actor_id,ip_address,user_agent,details,company_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [data.action,data.entity ?? null,data.entityId ?? null,admin.id,meta.ip,meta.ua,JSON.stringify(data.details ?? null),admin.company_id]);
       return { ok: true };
     }
     await assertAdmin(context);

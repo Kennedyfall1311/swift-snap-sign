@@ -33,7 +33,7 @@ export const settingsQuery = queryOptions({
   queryKey: ["settings"],
   queryFn: async (): Promise<Settings> => {
     if (isVps) return await localSettings() as Settings;
-    const { data, error } = await supabase.from("app_settings").select("*").eq("id", "default").single();
+    const { data, error } = await supabase.from("app_settings").select("*").limit(1).single(); // the database returns only the caller's own company row
     if (error) throw error;
     return data;
   },

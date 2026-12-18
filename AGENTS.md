@@ -14,3 +14,5 @@
 - Build external VPS deployments with Nitro's Node server preset while retaining Lovable's managed preview target, because their runtimes differ.
 - Select the standalone PostgreSQL backend at build time with `VITE_VPS_MODE=true`; server handlers verify `DATABASE_URL` independently to prevent client-side mode spoofing.
 - Use cookie-only server function calls in VPS builds and attach managed bearer tokens only in Cloud builds, because local sessions cannot depend on managed auth configuration.
+- Scope every tenant-owned row by `company_id`: Cloud enforces it in RLS through `private.current_company_id()`, VPS adds `company_id` to every query from the session's admin, because a login must never read another company's data.
+- Hand out private files only after confirming, as the caller, that a record of the caller's company references the path, because file links are minted with privileged access.

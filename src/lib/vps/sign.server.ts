@@ -27,7 +27,7 @@ export async function localSignInfo(token: string, ip: string) {
   if (sig.status === 'CANCELADO') return { ok: false as const, reason: 'cancelled' as const };
   if (sig.expires_at && new Date(sig.expires_at) < new Date()) return { ok: false as const, reason: 'expired' as const };
   const [settings, docs] = await Promise.all([
-    database().query('SELECT company_name,logo_data,client_intro_text,privacy_text FROM app_settings WHERE id=$1', ['default']),
+    database().query('SELECT company_name,logo_data,client_intro_text,privacy_text FROM app_settings WHERE company_id=$1', [sig.company_id]),
     database().query('SELECT file_name,storage_path,content_type FROM signature_documents WHERE signature_id=$1 ORDER BY created_at,id', [sig.id]),
   ]);
   const s = settings.rows[0];
@@ -63,9 +63,9 @@ export async function localSubmit(input: { token: string; name: string; document
     if (photo && photoPath) await savePrivate('photos', photoPath, photo);
     await savePrivate('signature-marks', markPath, mark);
     const updated = await connection.query(`UPDATE signatures SET status='ASSINADO',signer_name=$2,signer_cpf=$3,signer_document=$3,photo_path=$4,signature_path=$5,signed_at=now(),ip_address=$6,user_agent=$7 WHERE id=$1 AND status='PENDENTE' RETURNING signed_at`, [sig.id, input.name, onlyDigits(input.document), photoPath, markPath, ip, ua]);
-    await connection.query("UPDATE clients SET status='ASSINADO',signed_at=$2,photo_path=COALESCE(photo_path,$3) WHERE id=$1", [sig.client_id, updated.rows[0].signed_at, photoPath]);
+    await connection.query("UPDATE clients SET status='ASSINADO',signed_at=$2,photo_path=COALESCE(photo_path,$3) WHERE id=$1 AND company_id=$4", [sig.client_id, updated.rows[0].signed_at, photoPath, sig.company_id]);
     await connection.query('INSERT INTO sign_attempts(ip_address,token_hash,success) VALUES($1,$2,true)', [ip, hash]);
-    await connection.query("INSERT INTO audit_logs(action,entity,entity_id,ip_address,user_agent,details) VALUES('signature.confirmed','signature',$1,$2,$3,$4)", [sig.id, ip, ua, JSON.stringify({ client_id: sig.client_id })]);
+    await connection.query("INSERT INTO audit_logs(action,entity,entity_id,ip_address,user_agent,details,company_id) VALUES('signature.confirmed','signature',$1,$2,$3,$4,$5)", [sig.id, ip, ua, JSON.stringify({ client_id: sig.client_id }), sig.company_id]);
     await connection.query('COMMIT'); committed = true;
     return { ok: true as const, signatureId: sig.id as string, signedAt: iso(updated.rows[0].signed_at) ?? new Date().toISOString() };
   } catch (error) {
@@ -74,4 +74,11 @@ export async function localSubmit(input: { token: string; name: string; document
     console.error('Falha ao registrar assinatura', error);
     return fail('Não foi possível concluir a assinatura. Tente novamente.');
   } finally { connection.release(); }
+}
+
+/** Public name, logo and privacy text of the company that issued a link; nothing when the token is unknown. */
+export async function localPublicSettings(token: string | undefined) {
+  if (!token) return null;
+  const { rows } = await database().query(`SELECT a.company_name,a.logo_data,a.privacy_text FROM signatures s JOIN app_settings a ON a.company_id=s.company_id WHERE s.token_hash=$1`, [await sha256Hex(token)]);
+  return (rows[0] ?? null) as { company_name: string; logo_data: string | null; privacy_text: string } | null;
 }

@@ -1,3 +1,4 @@
+import { detectCsvDelimiter, parseCsvLine } from "@/lib/csv";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -216,7 +217,6 @@ function SettingsPage() {
 }
 
 const csvHeaders = ["codigo", "tipo_pessoa", "cpf_cnpj", "rg", "orgao_expedidor", "nome", "apelido", "telefone", "endereco", "complemento", "bairro", "cidade", "uf", "pais", "cep", "observacao"];
-function parseCsvLine(line: string) { const out: string[] = []; let value = ""; let quoted = false; for (let i = 0; i < line.length; i++) { const c = line[i]; if (c === '"') { if (quoted && line[i + 1] === '"') { value += '"'; i++; } else quoted = !quoted; } else if ((c === ";" || c === ",") && !quoted) { out.push(value.trim()); value = ""; } else value += c; } out.push(value.trim()); return out; }
 function ImportSection() {
   const importFn = useServerFn(importClients); const qc = useQueryClient(); const [loading, setLoading] = useState(false);
   const template = () => { const blob = new Blob([`${csvHeaders.join(";")}\n001;PF;12345678909;12.345.678;SSP;Nome completo;Apelido;11999999999;Rua Exemplo, 10;;Centro;São Paulo;SP;Brasil;01001000;\n`], { type: "text/csv;charset=utf-8" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "modelo-clientes.csv"; a.click(); URL.revokeObjectURL(a.href); };
@@ -227,9 +227,10 @@ function ImportSection() {
       const text = await file.text();
       const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean);
       if (lines.length < 2 || !lines[0]) throw new Error("O arquivo não possui clientes");
-      const headers = parseCsvLine(lines[0]).map((x) => x.toLowerCase());
+      const delimiter = detectCsvDelimiter(lines[0]);
+      const headers = parseCsvLine(lines[0], delimiter).map((x) => x.toLowerCase());
       const rows = lines.slice(1).map((line, index) => {
-        const values = parseCsvLine(line);
+        const values = parseCsvLine(line, delimiter);
         const row: Record<string, string> = Object.fromEntries(headers.map((h, i) => [h, values[i] ?? ""]));
         const tipo = row["tipo_pessoa"]?.toUpperCase() === "PJ" ? "PJ" as const : "PF" as const;
         const document = onlyDigits(row["cpf_cnpj"] ?? row["cpf"] ?? "");
@@ -239,7 +240,21 @@ function ImportSection() {
       const result = await importFn({ data: { rows } });
       await qc.invalidateQueries({ queryKey: ["clients"] });
       toast.success(`${result.imported} cliente(s) importado(s)`);
-    } catch (e) { toast.error((e as Error).message); } finally { setLoading(false); }
+    } catch (e) {
+      const message = (e as Error).message;
+      // A row the server refused arrives as a list of field problems; point at the first one.
+      let friendly = message;
+      if (message.trim().startsWith("[")) {
+        try {
+          const first = (JSON.parse(message) as { path?: (string | number)[] }[])[0];
+          const row = typeof first?.path?.[1] === "number" ? first.path[1] + 2 : null;
+          friendly = row ? `Linha ${row}: o campo "${String(first?.path?.[2] ?? "")}" está fora do formato esperado` : "O arquivo tem campos fora do formato esperado";
+        } catch {
+          friendly = "O arquivo tem campos fora do formato esperado";
+        }
+      }
+      toast.error(friendly);
+    } finally { setLoading(false); }
   };
   return <Section title="Importar clientes"><p className="text-sm text-muted-foreground">Use um arquivo CSV. Cadastros com o mesmo código serão atualizados.</p><div className="mt-4 flex flex-wrap gap-3"><button type="button" onClick={template} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium"><Download className="size-4" /> Baixar modelo</button><label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">{loading ? <Loader2 className="size-4 animate-spin" /> : <FileSpreadsheet className="size-4" />} Importar CSV<input type="file" accept=".csv,text/csv" className="hidden" disabled={loading} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} /></label></div></Section>;
 }

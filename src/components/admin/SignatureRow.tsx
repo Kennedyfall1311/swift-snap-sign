@@ -23,14 +23,7 @@ export function SignatureRow({ client, signature, onView }: SignatureSelection &
     }
   }
 
-  function sendWhatsApp() {
-    if (!settings) return;
-    if (!client.phone || ![10, 11, 12, 13].includes(client.phone.replace(/\D/g, "").length)) {
-      toast.error("Cadastre um telefone válido para enviar pelo WhatsApp");
-      return;
-    }
-    window.open(buildWhatsAppUrl(client.phone, settings.whatsapp_message, client.name, url), "_blank", "noopener");
-  }
+  const whatsAppUrl = pending && settings ? buildWhatsAppUrl(client.phone, settings.whatsapp_message, client.name, url) : null;
 
   return (
     <div className="flex min-w-0 items-center gap-3 px-4 py-3.5 sm:gap-4 sm:px-5">
@@ -48,7 +41,13 @@ export function SignatureRow({ client, signature, onView }: SignatureSelection &
       <div className="flex shrink-0 items-center gap-0.5">
         {pending && <>
           <Button variant="ghost" size="icon" title="Copiar link" aria-label="Copiar link" onClick={copyLink}><Copy /></Button>
-          <Button variant="ghost" size="icon" title="Enviar pelo WhatsApp" aria-label="Enviar pelo WhatsApp" onClick={sendWhatsApp}><MessageCircle /></Button>
+          {whatsAppUrl ? (
+            <Button asChild variant="ghost" size="icon" title="Enviar pelo WhatsApp">
+              <a href={whatsAppUrl} target="_blank" rel="noopener noreferrer" aria-label="Enviar pelo WhatsApp"><MessageCircle /></a>
+            </Button>
+          ) : (
+            <Button variant="ghost" size="icon" title="Enviar pelo WhatsApp" aria-label="Enviar pelo WhatsApp" onClick={() => toast.error("Cadastre um telefone válido para enviar pelo WhatsApp")}><MessageCircle /></Button>
+          )}
         </>}
         <Button variant="ghost" size="icon" title="Visualizar assinatura" aria-label="Visualizar assinatura" onClick={() => onView({ client, signature })}><Eye /></Button>
       </div>

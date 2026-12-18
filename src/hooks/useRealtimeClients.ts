@@ -37,18 +37,18 @@ export function useRealtimeClients() {
         document.removeEventListener("visibilitychange", check);
       };
     }
+    // Row-level rules deliver only the caller's own company; each signature is announced once.
+    const announced = new Set<string>();
+    const refresh = () => void queryClient.invalidateQueries({ queryKey: ["clients"] });
     const channel = supabase
       .channel("admin-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "clients" }, (payload) => {
-        queryClient.invalidateQueries({ queryKey: ["clients"] });
-        const next = payload.new as { status?: string; name?: string } | undefined;
-        const prev = payload.old as { status?: string } | undefined;
-        if (payload.eventType === "UPDATE" && next?.status === "ASSINADO" && prev?.status !== "ASSINADO") {
-          toast.success(`${next.name ?? "Cliente"} concluiu a assinatura`);
-        }
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "signatures" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["clients"] });
+      .on("postgres_changes", { event: "*", schema: "public", table: "clients" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "signatures" }, (payload) => {
+        refresh();
+        const next = payload.new as { id?: string; status?: string; signer_name?: string | null } | undefined;
+        if (payload.eventType !== "UPDATE" || next?.status !== "ASSINADO" || !next.id || announced.has(next.id)) return;
+        announced.add(next.id);
+        toast.success(`${next.signer_name ?? "Cliente"} concluiu a assinatura`);
       })
       .subscribe();
     return () => {

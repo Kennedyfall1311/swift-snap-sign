@@ -11,11 +11,6 @@ export type SignatureDocument = Tables<"signature_documents">;
 export type SignatureWithDocuments = Signature & { signature_documents: SignatureDocument[] };
 export type ClientWithSignatures = Client & { signatures: SignatureWithDocuments[] };
 
-export function latestSignature(c: ClientWithSignatures): SignatureWithDocuments | null {
-  if (!c.signatures?.length) return null;
-  return [...c.signatures].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
-}
-
 export const clientsQuery = queryOptions({
   queryKey: ["clients"],
   queryFn: async (): Promise<ClientWithSignatures[]> => {

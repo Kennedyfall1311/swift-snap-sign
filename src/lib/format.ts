@@ -81,9 +81,16 @@ export function formatDate(iso: string | null | undefined) {
   }).format(new Date(iso));
 }
 
-export function buildWhatsAppUrl(phone: string, template: string, name: string, link: string) {
+export function isValidPhone(phone: string | null | undefined) {
+  const length = onlyDigits(phone ?? "").length;
+  return length >= 10 && length <= 13;
+}
+
+/** WhatsApp link for a client, or null when the phone on file cannot receive one. */
+export function buildWhatsAppUrl(phone: string | null | undefined, template: string, name: string, link: string) {
+  if (!isValidPhone(phone)) return null;
   const msg = template.replaceAll("{NOME}", name).replaceAll("{LINK}", link);
-  const digits = onlyDigits(phone);
+  const digits = onlyDigits(phone ?? "");
   const full = digits.length <= 11 ? `55${digits}` : digits;
   return `https://wa.me/${full}?text=${encodeURIComponent(msg)}`;
 }

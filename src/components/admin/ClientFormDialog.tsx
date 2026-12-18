@@ -107,7 +107,8 @@ export function ClientFormDialog({
       onOpenChange(false);
       onSaved?.(data);
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error & { code?: string }) =>
+      toast.error(e.code === "23505" || /duplicate key|já existe/i.test(e.message) ? "Já existe um cliente com este código" : e.message),
   });
 
   return (

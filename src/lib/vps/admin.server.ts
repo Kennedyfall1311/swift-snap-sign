@@ -74,8 +74,11 @@ export async function saveClient(payload: Record<string, string | null>, id?: st
   const admin = await requireAdmin();
   const fields = ['codigo','tipo_pessoa','name','cpf','phone','rg','orgao_expedidor','apelido','endereco','complemento','bairro','cidade','uf','pais','cep','notes'];
   const values = fields.map(f => payload[f] ?? null);
-  const { rows } = id ? await database().query(`UPDATE clients SET ${fields.map((f,i) => `${f}=$${i+1}`).join(',')} WHERE id=$17 AND company_id=$18 RETURNING *`, [...values, id, admin.company_id])
-    : await database().query(`INSERT INTO clients(${fields.join(',')},created_by,company_id) VALUES(${fields.map((_,i) => `$${i+1}`).join(',')},$17,$18) RETURNING *`, [...values, admin.id, admin.company_id]);
+  const { rows } = await (id ? database().query(`UPDATE clients SET ${fields.map((f,i) => `${f}=$${i+1}`).join(',')} WHERE id=$17 AND company_id=$18 RETURNING *`, [...values, id, admin.company_id])
+    : database().query(`INSERT INTO clients(${fields.join(',')},created_by,company_id) VALUES(${fields.map((_,i) => `$${i+1}`).join(',')},$17,$18) RETURNING *`, [...values, admin.id, admin.company_id])).catch((error: { code?: string }) => {
+    if (error.code === '23505') throw new Error('Já existe um cliente com este código');
+    throw error;
+  });
   if (!rows[0]) throw new Error('Cliente não encontrado');
   await database().query('INSERT INTO audit_logs(action,entity,entity_id,actor_id,company_id) VALUES($1,$2,$3,$4,$5)', [id ? 'client.updated' : 'client.created','client',rows[0].id,admin.id,admin.company_id]);
   return { ...rows[0], created_at: iso(rows[0].created_at), updated_at: iso(rows[0].updated_at), signed_at: iso(rows[0].signed_at) };
